@@ -1,0 +1,1205 @@
+#+TITLE: Pipeline Skills Manual --- pg-*/ml-*/or-* Reference
+#+AUTHOR: Adolfo De Unánue
+#+DATE: 2026-03-30
+#+KEYWORDS: pipeline, postgresql, ml, or, triage, dssg, data engineering
+#+LANGUAGE: en
+#+THEME: navy-gold
+#+OPTIONS: toc:2 tags:nil ^:nil ':t H:4 prop:nil todo:nil email:t num:3
+#+OPTIONS: eval:never-export
+#+PROPERTY: header-args :eval never-export :exports results
+
+* Introduction
+
+This manual documents the =pg-*/ml-*/or-*= skill pipeline --- a PostgreSQL-first methodology for data-driven projects following the Triage/DSSG approach. The pipeline covers the full lifecycle from pre-data domain modeling through production ML and optimization.
+
+** Philosophy
+
+The pipeline rests on three principles:
+
+1. *PostgreSQL is the execution environment.* Data lives in PostgreSQL from ingestion to features. Python enters only at =model.fit()= and =model.predict()=. No Parquet, no pandas for aggregation, no intermediate CSV files.
+
+2. *Formalize before implementing.* Every ML problem gets a formalization document before code. Every optimization problem gets a mathematical specification before solver code. The formalization is the design --- the code is the implementation.
+
+3. *Objective functions encode political choices.* Labels, constraints, and objectives distribute costs and benefits. The pipeline makes these choices explicit and auditable.
+
+** Four Tracks
+
+The pipeline is organized into four tracks, plus cross-cutting tools:
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align C{0.08\textwidth}|L{0.30\textwidth}|L{0.50\textwidth}
+#+caption: Pipeline tracks and their purpose
+#+name: tbl:tracks
+| Track | Name | Purpose |
+|-------+------------------+------------------------------------------------------|
+| A | Domain Modeling | Model problem domain BEFORE data arrives |
+| B | Data Pipeline | Ingest, explore, clean, stabilize data in PostgreSQL |
+| C | ML Pipeline | Formalize, build, train, evaluate, diagnose ML models |
+| D | Optimization | Formalize and implement OR models |
+| --- | Cross-cutting | Pipeline audit and dialectical political analysis |
+
+* Pipeline Overview
+
+** Data Flow Diagram
+
+#+attr_latex: :width 0.9\textwidth :placement [H] :float nil
+#+attr_org: :width 800
+#+attr_html: :width 600px
+#+caption: Data Flow Diagram --- pg-*/ml-*/or-* Pipeline
+#+name: fig:pipeline-dfd
+[[file:../../../assets/skill-pipeline-dfd.svg]]
+
+** Skill Pipeline Overview
+
+#+attr_latex: :width 0.9\textwidth :placement [H] :float nil
+#+attr_org: :width 800
+#+attr_html: :width 600px
+#+caption: Skill Pipeline Overview
+#+name: fig:pipeline-overview
+[[file:../../../assets/skill-pipeline.svg]]
+
+** Dependency Graph
+
+#+NAME: src:dependency-graph
+#+begin_src text :exports code
+Track A: Domain Modeling (pre-data)
+  pg-domain-model ──> pg-domain-synth
+
+Track B: Data Pipeline
+  pg-data-discovery ──> pg-data-stabilize
+
+Track C: ML Pipeline
+  ml-formalization ──> pg-ml-pipeline ──> ml-implement ──> ml-evaluate ──> pg-post-model
+
+Track D: Optimization
+  or-formalization ──> or-implement
+
+Cross-cutting (applies at any stage):
+  dialectical-or
+  pipeline-check (read-only audit)
+
+Inter-track connections:
+  pg-domain-model ──> pg-data-discovery   (domain model guides ETL mapping)
+  pg-domain-synth ──> pg-data-discovery   (synthetic data validates pipeline)
+  pg-data-discovery ──> pg-ml-pipeline    (clean data feeds ML ontology)
+  ml-formalization ──> ml-implement       (formalization drives implementation)
+  pg-data-discovery ──> pg-data-stabilize (exploration before hardening)
+#+end_src
+
+* Track A: Domain Modeling (Pre-Data)
+
+** pg-domain-model
+:PROPERTIES:
+:CUSTOM_ID: pg-domain-model
+:END:
+
+*** Purpose
+
+Model the problem domain BEFORE data arrives. Separate /understanding the problem/ (domain modeling) from /processing the partner's data/ (ETL). When these are separate, ETL becomes a mapping exercise rather than a design exercise.
+
+*** 10-Step Process
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align C{0.05\textwidth}|L{0.25\textwidth}|L{0.58\textwidth}
+#+caption: pg-domain-model --- the ten-step domain modeling process
+#+name: tbl:domain-model-steps
+| Step | Name | Description |
+|------+---------------------+-------------------------------------------------------------|
+|    1 | System Boundary | Define what is inside/outside the model |
+|    2 | Entities | Things that persist across time with stable identifiers |
+|    3 | Events | Time-stamped observations attributable to entities |
+|    4 | State Variables | Attributes that characterize entity state at a point in time |
+|    5 | Dynamics | 5 layers: state transitions, distributions, temporal patterns, math formulation, causal mechanisms |
+|    6 | Decisions | What can be controlled, by whom, when |
+|    7 | Objectives | What stakeholders want to optimize (inherently political) |
+|    8 | Constraints | Physical, institutional, political, data boundaries |
+|    9 | Observation Model | What data we expect to see --- bridges domain to data pipeline |
+|   10 | Presentation Layer | Scaffold deliverables for executive, technical, operational audiences |
+
+*** Outputs
+
+- =domain_model.org= --- full domain specification document
+- =ontology_scaffold.sql= --- CREATE TABLE statements for entities, events, state change templates
+- =experiment_config.yaml= --- pre-filled with entities, event types, label definitions, feature groups, evaluation metrics
+- =etl_mapping_template.org= --- blank mapping template for when partner data arrives
+- =dashboard_spec.yaml= --- KPI definitions, chart types, data requirements
+
+*** Directory Structure
+
+#+NAME: src:domain-model-dirs
+#+begin_src text :exports code
+domains/
++-- container_terminal/
+|   +-- domain_model.org
+|   +-- ontology_scaffold.sql
+|   +-- experiment_config.yaml
+|   +-- instantiations/
+|       +-- ssamm_manzanillo.org
+|       +-- ciit_salina_cruz.org
++-- electoral_monitoring/
+|   +-- domain_model.org
++-- case_prioritization/
+    +-- domain_model.org
+#+end_src
+
+*** Key Detail
+
+No database schemas are created at this stage --- the domain model is a pre-data artifact. When data arrives, hand off to =pg-data-discovery=.
+
+** pg-domain-synth
+:PROPERTIES:
+:CUSTOM_ID: pg-domain-synth
+:END:
+
+*** Purpose
+
+Generate synthetic data from a domain model for demos, pipeline validation, proposals, and what-if analysis --- before real partner data arrives.
+
+*** Three Generation Modes
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.15\textwidth}|L{0.25\textwidth}|L{0.20\textwidth}|L{0.25\textwidth}
+#+caption: pg-domain-synth --- generation modes
+#+name: tbl:synth-modes
+| Mode | When to use | Speed | Key property |
+|------+--------------------------+---------+------------------------------|
+| DES (SimPy) | Partner demos, what-if for process systems | Minutes to hours | Structurally coherent (causal) |
+| Statistical Sampling | Pipeline testing, large volumes | Seconds to minutes | Fast but independent samples |
+| ABM (Mesa) | Multi-agent domains (corridor, MEIO, electoral) | Minutes to hours | Strategic correlations emerge |
+
+*** Outputs
+
+- CSV/JSON files mimicking partner data format (guided by observation model)
+- All watermarked: =_is_synthetic = true=, =_generation_id=, =_generated_at=
+- Realistic but verifiably fake identifiers (ISO 6346 containers, valid CURPs, etc.)
+
+*** Database Schema
+
+- =raw_synthetic.*= --- segregated from real data, never loaded to =raw.*= unless explicitly overridden
+- =lineage.load_log= records =notes = 'synthetic data'=
+
+*** Use Cases
+
+1. *Partner demo* --- walk in with a working dashboard populated with domain-faithful data
+2. *Pipeline validation* --- run =pg-data-discovery= through =pg-ml-pipeline= on synthetic data
+3. *Proposal support* --- screenshots of populated dashboards and model outputs
+4. *What-if analysis* --- modify generation parameters, compare KPIs across scenarios
+
+* Track B: Data Pipeline
+
+** pg-data-discovery
+:PROPERTIES:
+:CUSTOM_ID: pg-data-discovery
+:END:
+
+*** Purpose
+
+PostgreSQL-first data ingestion and exploration. Load raw data with zero transformations, then explore, validate, and clean using SQL --- not Python.
+
+*** Process
+
+1. *Inspect partner files* --- encoding, delimiter, row count, headers
+2. *Load raw* --- all columns as =text=, metadata columns (=_source_file=, =_loaded_at=)
+3. *Profile in SQL* --- null rates, distinct values, type detection patterns
+4. *Check temporal stability* --- entity population drift, event volume changes, distribution shifts
+5. *Write entity data stories* --- narrate 2--3 entity lifecycles through the data
+6. *Build clean schema* --- explicit type casts, standardized names, logged transformations
+7. *Generate project CLAUDE.md* --- document schemas, conventions, anti-patterns
+
+*** Database Schemas Created
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.20\textwidth}|L{0.20\textwidth}|L{0.48\textwidth}
+#+caption: pg-data-discovery --- schemas and tables
+#+name: tbl:discovery-schemas
+| Schema.Table | Key Columns | Purpose |
+|--------------------+-----------------------------+---------------------------------------|
+| =raw.*= | all as =text=, =_source_file=, =_loaded_at= | Raw ingestion, no type coercion |
+| =clean.*= | typed, validated, snake_case | Faithful representation of data |
+| =lineage.load_log= | source, target, rows, timestamp | Raw to clean transformation tracking |
+| =lineage.transform_log= | description, rows_in, rows_out | Transformation documentation |
+| =ontology.*= (if ML) | entities, events, entity_attribute_history | Semantic layer for ML pipeline |
+
+*** Critical Rules
+
+- *PostGIS over geopandas* --- spatial operations in SQL using =ST_*= functions
+- *SQL aggregations over pandas groupby* --- window functions, CTEs, lateral joins
+- *text over varchar(n)* --- no performance benefit, causes ingestion failures
+- *No Parquet in active pipeline* --- load raw, explore in SQL, schema emerges from data
+- *No SQLite* --- use PostgreSQL schemas and =TEMPORARY= tables
+- *No CSV as intermediate exchange* --- write to staging table, read from it
+
+*** Migration Capability
+
+Handles migration from Pydantic + Parquet to PostgreSQL-native: inventory, schema setup, data reload, archive old artifacts, update CLAUDE.md.
+
+** pg-data-stabilize
+:PROPERTIES:
+:CUSTOM_ID: pg-data-stabilize
+:END:
+
+*** Purpose
+
+Harden an exploratory pipeline for recurring production use. Add contracts (validation gates), scheduling, monitoring, and alerting --- all PostgreSQL-native.
+
+*** Process
+
+1. Create contracts schema
+2. Define data contracts from exploration learnings
+3. Build validation gates (=validate_and_promote()=)
+4. Schedule recurring ingestion with =pg_cron=
+5. Set up monitoring materialized views
+6. Configure LISTEN/NOTIFY alerts
+
+*** Database Schemas Created
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.25\textwidth}|L{0.60\textwidth}
+#+caption: pg-data-stabilize --- schemas and tables
+#+name: tbl:stabilize-schemas
+| Schema.Table | Purpose |
+|-----------------------------+----------------------------------------------|
+| =contracts.definitions= | Contract metadata (table, column, rule, params) |
+| =contracts.violations= | Rows failing validation with violation details |
+| =contracts.monitoring_*= | Materialized views tracking quality over time |
+
+Key functions: =contracts.add_contract()=, =contracts.validate_and_promote()=, =contracts.refresh_monitoring()=, =contracts.set_alert_threshold()=.
+
+*** PostgreSQL-Native vs Pydantic + Parquet
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.18\textwidth}|L{0.35\textwidth}|L{0.35\textwidth}
+#+caption: Comparison of validation approaches
+#+name: tbl:pg-vs-pydantic
+| Concern | Pydantic + Parquet | PostgreSQL-native |
+|--------------------+-----------------------------------------+------------------------------------------|
+| Per-row rejection | Pydantic catches bad rows in Python | =validate_and_promote()= logs violations |
+| Schema definition | Pydantic models in .py files | DOMAINs + CHECK constraints + contracts |
+| Validation speed | ~1--5M rows/min (Pydantic v2) | Comparable (SQL validation at INSERT) |
+| Intermediate storage | Parquet (excellent compression) | raw schema (text) + optional Parquet archival |
+| Monitoring | Great Expectations HTML reports | Materialized views + SQL dashboards |
+| Scheduling | Airflow / Prefect / Celery | pg_cron (no external orchestrator) |
+| Systems to maintain | PostgreSQL + Python env + file storage | PostgreSQL only |
+| Debugging | Python stack traces + file inspection | SQL queries on violations table |
+
+* Track C: ML Pipeline
+
+** ml-formalization
+:PROPERTIES:
+:CUSTOM_ID: ml-formalization
+:END:
+
+*** Purpose
+
+Define the ML problem BEFORE implementation --- what to predict, for whom, when, and why. This is the deliberation step, producing a document, not code.
+
+*** 8 Problem Types
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.25\textwidth}|L{0.15\textwidth}|L{0.25\textwidth}|C{0.12\textwidth}
+#+caption: ML problem types and Triage compatibility
+#+name: tbl:problem-types
+| Type | Label | Key Metric | Triage? |
+|----------------------------+--------------+----------------------------+---------|
+| Binary Classification | 0/1 | precision@k%, AUC-ROC | Yes |
+| Early Warning | 0/1 | precision@k% + lead time | Yes |
+| Resource Prioritization | 0/1 or score | precision@k (k = capacity) | Yes |
+| Visit-Level Prediction | 0/1 per visit | precision@k% | Yes |
+| Regression | continuous | RMSE, MAE, R^2 | No |
+| Multi-class Classification | 1 of K | macro/micro F1 | No |
+| Survival / Time-to-Event | time (censored) | concordance index, Brier | No |
+| Reinforcement Learning | reward signal | cumulative reward | No |
+
+*** Output
+
+=problem_formalization.org= with 14 sections:
+
+1. Problem Statement
+2. Problem Type Classification
+3. Entity-Event Framework
+4. Label Definition (positive/negative, edge cases, draft SQL)
+5. Cohort Definition (inclusion/exclusion, temporal boundaries)
+6. Feature Families (not specific features --- families of information)
+7. Temporal Validation Strategy (stability check, CV scheme)
+8. Operational Integration (consumer, action, deployment)
+9. Bias and Fairness Audit Plan
+10. Triage Compatibility Assessment
+11. Baselines (prior, common sense, minimum viable improvement)
+12. Modeling Plan (compact summary table)
+13. Temporal Cross-Validation Pairs (3 most recent)
+14. Model Grid (algorithms, hyperparameters, status)
+
+*** Critical Reminders
+
+- *The label is a political choice* --- what you call "positive" encodes who gets scrutiny
+- *Capacity constraints > accuracy* --- if you inspect 100/month, precision@100 is the metric
+- *knowledge_date vs occurred_at* --- features use knowledge_date, labels use occurred_at
+- *Formalize before implementing* --- this document must exist before =pg-ml-pipeline= or =ml-implement=
+
+** pg-ml-pipeline
+:PROPERTIES:
+:CUSTOM_ID: pg-ml-pipeline
+:END:
+
+*** Purpose
+
+Complete ML pipeline in PostgreSQL following Triage/DSSG methodology. SQL for everything except =model.fit()=.
+
+*** 10-Step Workflow
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align C{0.05\textwidth}|L{0.22\textwidth}|L{0.60\textwidth}
+#+caption: pg-ml-pipeline --- 10-step workflow
+#+name: tbl:ml-pipeline-steps
+| Step | Name | Description |
+|------+---------------------+---------------------------------------------------------------|
+|    1 | Problem statement | Answer 5 questions: entity, event, decision point, action, horizon |
+|    2 | Ontology | Populate entities and events from clean data |
+|    3 | Cohort | Define who is eligible for prediction at each as_of_date |
+|    4 | Label | Encode outcome respecting temporal boundaries |
+|    5 | Temporal splits | Generate as_of_dates and train/validation boundaries |
+|    6 | Feature groups | Define source events, aggregations, intervals per group |
+|    7 | Feature matrix | Materialize all features for all cohort members |
+|    8 | Model governance | Create results tables for models, predictions, evaluations |
+|    9 | Train | Python enters: pull from PG, model.fit(), log back to PG |
+|   10 | Evaluate | Precision/recall@k, temporal stability, bias audit |
+
+*** Database Schemas Created
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.25\textwidth}|L{0.62\textwidth}
+#+caption: pg-ml-pipeline --- schemas and tables
+#+name: tbl:ml-pipeline-schemas
+| Schema.Table | Purpose |
+|-----------------------------------+----------------------------------------------|
+| =ontology.entities= | Entity identifiers with type and attributes |
+| =ontology.events= | Time-stamped events with occurred_at and knowledge_date |
+| =ontology.entity_attribute_history= | Point-in-time entity attribute states |
+| =ml.cohort= | Eligible entities per as_of_date |
+| =ml.labels= | Computed labels per (entity_id, as_of_date) |
+| =ml.temporal_splits= | Train/validation boundary dates |
+| =ml.split_definitions= | Split metadata (role, as_of_date) |
+| =ml.feature_registry= | Feature definitions (group, SQL, aggregation) |
+| =ml.feature_matrix= | Wide feature table (entity_id x as_of_date x features) |
+| =ml.collate= | Pre-aggregated events for fast feature computation |
+| =results.model_registry= | Every trained model with hyperparameters |
+| =results.predictions= | Every prediction with model provenance |
+| =results.evaluations= | Per-split metrics with subgroup breakdowns |
+| =results.model_groups= | Logical model groupings for audition |
+
+*** Standard Feature Templates
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.18\textwidth}|L{0.35\textwidth}|L{0.32\textwidth}
+#+caption: Standard feature categories and intervals
+#+name: tbl:feature-templates
+| Category | Features | Intervals |
+|------------------+---------------------------------------+------------------------------|
+| Counts | Count of each event type | 30d, 90d, 180d, 1y, all |
+| Rates | Event type / total events | 30d, 90d, 180d, 1y |
+| Recency | Days since last event of type | --- |
+| Trends | Ratio of recent / historical | 30d vs 180d, 90d vs 1y |
+| Durations | Avg/min/max time between events | 90d, 1y, all |
+| Spatial | Distance to ref point, nearby events | 1km, 5km, 10km |
+| Entity attrs | Static attributes from entity table | --- |
+| JSONB attrs | Extracted from event attributes | Per event type |
+
+*** Experiment Configuration
+
+#+NAME: src:experiment-config
+#+begin_src yaml :exports code
+# experiment_config.yaml — single source of truth for the ML problem
+
+problem_definition:
+  entity_type: container
+  outcome_event: extended_inspection
+  decision_point: arrival
+  action: "prioritize for immediate inspection"
+  label_timespan: "7 days"
+
+temporal_config:
+  first_as_of_date: "2020-01-01"
+  last_as_of_date: "2024-06-01"
+  model_update_frequency: "3 months"
+  training_histories:
+    - "2 years"
+    - "5 years"
+    - "all"
+  label_timespan: "7 days"
+  test_duration: "3 months"
+
+cohort:
+  query: |
+    select entity_id, '{as_of_date}'::timestamptz as as_of_date
+    from ontology.entities e
+    where entity_type = 'container'
+    and exists (
+        select 1 from ontology.events ev
+        where ev.entity_id = e.entity_id
+          and ev.event_type = 'arrival'
+          and ev.occurred_at <= '{as_of_date}'
+    )
+
+label:
+  query: |
+    select entity_id, '{as_of_date}'::timestamptz as as_of_date,
+    case when exists (
+        select 1 from ontology.events ev
+        where ev.entity_id = cohort.entity_id
+          and ev.event_type = 'extended_inspection'
+          and ev.occurred_at > '{as_of_date}'
+          and ev.occurred_at <= '{as_of_date}'::timestamptz
+                               + interval '7 days'
+    ) then 1 else 0 end as label
+    from ({cohort_query}) cohort
+
+feature_groups:
+  - prefix: "event_counts"
+    from_events: ["arrival", "inspection", "customs_hold"]
+    aggregations: ["count"]
+    intervals: ["30d", "90d", "180d", "1y", "all"]
+    imputation: "zero_noflag"
+
+  - prefix: "event_rates"
+    from_events: ["inspection", "customs_hold"]
+    aggregations: ["rate"]
+    intervals: ["90d", "1y"]
+    imputation: "zero_noflag"
+
+  - prefix: "recency"
+    from_events: ["inspection", "customs_hold", "violation"]
+    aggregations: ["days_since"]
+    imputation: "mean"
+
+  - prefix: "attr"
+    from_entity_attributes: ["origin_port", "commodity_code", "carrier"]
+    encoding: "categorical"
+
+  - prefix: "spatial"
+    from_events: ["arrival"]
+    aggregations: ["dist_to_ref", "nearby_count"]
+    reference_points: "ref.ports"
+    radius_meters: [1000, 5000]
+
+model_grid:
+  sklearn.ensemble.RandomForestClassifier:
+    n_estimators: [100, 500, 1000]
+    max_depth: [5, 10, 20, null]
+    min_samples_split: [10, 50]
+
+  sklearn.ensemble.GradientBoostingClassifier:
+    n_estimators: [100, 500]
+    max_depth: [3, 5, 10]
+    learning_rate: [0.01, 0.1]
+
+  xgboost.XGBClassifier:
+    n_estimators: [100, 500]
+    max_depth: [3, 5, 10]
+    learning_rate: [0.01, 0.1]
+    scale_pos_weight: ["auto"]
+
+evaluation:
+  metrics:
+    - precision_at_pct: [1, 5, 10, 25]
+    - recall_at_pct: [1, 5, 10, 25]
+    - auc_roc
+    - average_precision
+  bias_audit:
+    subgroup_columns: ["origin_port", "commodity_code"]
+    metrics: ["precision_at_10_pct", "recall_at_10_pct"]
+#+end_src
+
+*** CRITICAL: knowledge_date vs occurred_at
+
+- *Features* filter on =knowledge_date < as_of_date= (when the system /learned/ about the event)
+- *Labels* filter on =occurred_at > as_of_date= within the label window (when the event /happened/)
+- This asymmetry simulates real deployment --- at prediction time, you only know what has been reported
+
+*** Example SQL: Cohort
+
+#+NAME: src:cohort-example
+#+begin_src sql :exports code
+-- Cohort: entities that arrived at or before the as_of_date
+-- and have not yet departed
+CREATE MATERIALIZED VIEW ml.cohort AS
+SELECT
+    e.entity_id,
+    s.as_of_date,
+    e.entity_type,
+    e.attributes
+FROM ontology.entities e
+CROSS JOIN ml.temporal_splits s
+WHERE EXISTS (
+    SELECT 1 FROM ontology.events ev
+    WHERE ev.entity_id = e.entity_id
+      AND ev.event_type = 'arrival'
+      AND ev.occurred_at <= s.as_of_date
+)
+AND NOT EXISTS (
+    SELECT 1 FROM ontology.events ev
+    WHERE ev.entity_id = e.entity_id
+      AND ev.event_type = 'departure'
+      AND ev.occurred_at <= s.as_of_date
+);
+#+end_src
+
+*** Example SQL: Label
+
+#+NAME: src:label-example
+#+begin_src sql :exports code
+-- Label: did this entity have an extended_inspection event
+-- within 7 days after the as_of_date?
+CREATE MATERIALIZED VIEW ml.labels AS
+SELECT
+    c.entity_id,
+    c.as_of_date,
+    CASE WHEN EXISTS (
+        SELECT 1 FROM ontology.events ev
+        WHERE ev.entity_id = c.entity_id
+          AND ev.event_type = 'extended_inspection'
+          AND ev.occurred_at > c.as_of_date
+          AND ev.occurred_at <= c.as_of_date + INTERVAL '7 days'
+    ) THEN 1 ELSE 0 END AS label
+FROM ml.cohort c;
+#+end_src
+
+*** Example SQL: Feature Registration
+
+#+NAME: src:feature-example
+#+begin_src sql :exports code
+-- Register a feature group: arrival counts in last 30 days
+INSERT INTO ml.feature_registry
+    (feature_group, feature_name, description,
+     source_event_types, temporal_window, aggregation,
+     sql_definition)
+VALUES
+    ('arrival_history', 'arrival_count_30d',
+     'Number of arrivals in last 30 days for same origin port',
+     ARRAY['arrival'], '30 days', 'count',
+     $sql$
+     SELECT entity_id, as_of_date,
+         COUNT(*) FILTER (
+             WHERE event_type = 'arrival'
+             AND knowledge_date >= as_of_date - INTERVAL '30 days'
+             AND knowledge_date < as_of_date
+         ) AS arrival_count_30d
+     FROM ontology.events
+     CROSS JOIN ml.temporal_splits
+     GROUP BY entity_id, as_of_date
+     $sql$
+    );
+#+end_src
+
+** ml-implement
+:PROPERTIES:
+:CUSTOM_ID: ml-implement
+:END:
+
+*** Purpose
+
+Run the ML pipeline --- either via Triage Docker (Path A) or a custom sklearn/lifelines pipeline (Path B).
+
+*** Decision Flow
+
+#+NAME: src:ml-implement-decision
+#+begin_src text :exports code
+ml-formalization document exists?
++-- No --> Run /ml-formalization first
++-- Yes --> Check Triage compatibility
+    +-- Compatible --> Path A: Triage (Docker)
+    +-- Not compatible --> Path B: Custom pipeline (Triage-like)
+#+end_src
+
+*** Path A: Triage (Docker)
+
+For binary classification, early warning, resource prioritization, and visit-level prediction.
+
+- Infrastructure: =docker-compose.yaml= (Triage + PostgreSQL), =experiment_config.yaml=, =Dockerfile.triage=
+- SQL pipeline: =sql/00_create_schemas.sql= through =sql/03_ontology.sql=
+- Execution: =docker compose run --rm triage triage experiment /experiment_config.yaml=
+
+*** Path B: Custom Pipeline
+
+For regression, survival, multi-class, RL --- preserves Triage architecture with different model layer.
+
+- Project: =pyproject.toml= with ML deps, =src/= modules
+- Modules: =temporal.py=, =cohort.py=, =labels.py=, =features.py=, =matrix.py=, =train.py=, =evaluate.py=, =bias_audit.py=, =governance.py=
+- Same temporal CV, same governance logging to PostgreSQL
+
+*** Additional Triage Schemas
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.25\textwidth}|L{0.60\textwidth}
+#+caption: Triage-specific schemas (Path A only)
+#+name: tbl:triage-schemas
+| Schema.Table | Purpose |
+|-----------------------------------+----------------------------------------------|
+| =triage_metadata.models= | Triage model metadata |
+| =test_results.predictions= | Triage predictions |
+| =test_results.evaluations= | Triage evaluation metrics |
+
+** ml-evaluate
+:PROPERTIES:
+:CUSTOM_ID: ml-evaluate
+:END:
+
+*** Purpose
+
+Model selection, interpretability, and bias audit. Produces =evaluation-report.org= with 8 sections.
+
+*** Report Structure
+
+1. *Cohort and Label Results* --- validate generation correctness (base rate consistency, NULL labels)
+2. *Model Grid Status* --- update formalization grid with actual training results
+3. *Temporal Performance* --- plot primary metric across all temporal splits
+4. *Model Selection (Audition)* --- highest mean metric across splits, prefer stability over peak
+5. *Rayid Curve* --- precision-recall as function of population fraction
+6. *Feature Importance* --- top 30 features for the selected model
+7. *Crosstabs* --- mean feature values for top-k% vs bottom entities
+8. *Bias Audit* --- Aequitas analysis on protected attributes
+
+*** Audition Pattern
+
+- Pick model group with highest /mean/ metric across all splits
+- If two groups within 1%, pick more stable (lower std)
+- If simpler model within 2% of complex, prefer simple
+- Document chosen model and justification
+
+*** Bias Criteria
+
+- Disparate impact ratio > 0.8 for all groups
+- FPR difference < 0.05 across groups
+- Precision parity within 10% across groups
+- If criteria fail: document mitigation plan
+
+** pg-post-model
+:PROPERTIES:
+:CUSTOM_ID: pg-post-model
+:END:
+
+*** Purpose
+
+Deep single-model diagnostics AFTER model selection. Nine-step diagnostic battery for the chosen model.
+
+*** 9-Step Diagnostic Battery
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align C{0.05\textwidth}|L{0.22\textwidth}|L{0.60\textwidth}
+#+caption: pg-post-model --- diagnostic battery
+#+name: tbl:post-model-diagnostics
+| Step | Diagnostic | Description |
+|------+-----------------------+---------------------------------------------------------------|
+|    1 | Cross-tabs | Razones + p-values per feature for TP/FP/FN/TN |
+|    2 | P-R-k curve | Precision-recall at every population percentage |
+|    3 | Score distributions | Histograms of scores for positives vs negatives |
+|    4 | Calibration | Reliability diagram (predicted vs observed probabilities) |
+|    5 | Jaccard similarity | Overlap between model lists across splits |
+|    6 | Error tree | Shallow decision tree trained on TP/FP/FN/TN labels |
+|    7 | Near-miss analysis | Entities near the decision threshold --- threshold robustness |
+|    8 | Prototype identification | Most typical TP, FP, FN, TN entities with key features |
+|    9 | Temporal stability | Performance and score distributions of fixed model over time |
+
+*** Output
+
+={model_id}-post-model-diagnostic.org= with all diagnostic sections, visualizations, and action items in three categories:
+- Data product changes (features, labels, cohort)
+- Model changes (algorithm, hyperparameters)
+- Operational decisions (threshold, capacity, subpopulations)
+
+* Track D: Optimization
+
+** or-formalization
+:PROPERTIES:
+:CUSTOM_ID: or-formalization
+:END:
+
+*** Purpose
+
+Convert prose problem descriptions into rigorous mathematical formulations.
+
+*** Output Structure
+
+1. *Problem Statement* --- one paragraph, plain language
+2. *Sets and Indices* --- all sets with cardinality hints
+3. *Parameters* --- units, source, whether estimated/known
+4. *Decision Variables* --- domain (binary, continuous, integer), bounds
+5. *Objective Function* --- maximize/minimize, note political choice embedded
+6. *Constraints* --- categorized: capacity, flow conservation, logical, policy
+7. *Model Class* --- LP/MILP/QP/NLP, expected complexity
+
+*** Notation Convention
+
+#+NAME: src:or-notation
+#+begin_src text :exports code
+Sets:        N, A, T (calligraphic uppercase)
+Indices:     i in N, (i,j) in A, t in T
+Parameters:  c_ij (cost), tau_ij (time), Cap_i (capacity)
+Variables:   x_ij (flow), y_i (binary location), z_ijt (indexed)
+#+end_src
+
+*** Key Principle
+
+Every objective function encodes a political choice --- make it explicit. Distinguish hard constraints (physics) from soft constraints (policy).
+
+** or-implement
+:PROPERTIES:
+:CUSTOM_ID: or-implement
+:END:
+
+*** Purpose
+
+Mathematical formulation to solver code. Implements exact methods or heuristics in Python.
+
+*** Solver Selection Guide
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.20\textwidth}|L{0.65\textwidth}
+#+caption: Solver selection guide
+#+name: tbl:solver-selection
+| Solver | When to use |
+|-------------------+--------------------------------------------------------------|
+| HiGHS (default) | LP/MIP, moderate size, open-source |
+| Gurobi | Large MIP, need speed (requires license) |
+| Pyomo | Complex algebraic models, solver-agnostic |
+| OR-Tools | Constraint programming, routing problems |
+| PuLP | Simple LP/MIP, quick prototype |
+
+*** Heuristic Patterns
+
+When exact methods are too slow (NP-hard, large scale): GA (Genetic Algorithm), SA (Simulated Annealing), Tabu Search, VNS (Variable Neighborhood Search), GRASP.
+
+*** Project Structure
+
+#+NAME: src:or-project-structure
+#+begin_src text :exports code
+project/
++-- pyproject.toml          # uv project with OR deps
++-- src/
+|   +-- model.py            # Mathematical model implementation
+|   +-- data.py             # Data loading and parameter construction
+|   +-- solve.py            # Solver interface and execution
+|   +-- analysis.py         # Solution analysis and reporting
++-- data/
+|   +-- instance.csv        # Test instance(s)
++-- tests/
+    +-- test_model.py       # Feasibility and correctness tests
+#+end_src
+
+* Cross-Cutting Tools
+
+** pipeline-check
+:PROPERTIES:
+:CUSTOM_ID: pipeline-check
+:END:
+
+*** Purpose
+
+READ-ONLY audit of project stage completion. Scans filesystem artifacts and PostgreSQL schemas. Reports DONE / PARTIAL / NOT STARTED / N/A per stage. Never modifies files.
+
+*** Detection Strategy
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.20\textwidth}|L{0.20\textwidth}|L{0.45\textwidth}
+#+caption: pipeline-check --- artifact detection mapping
+#+name: tbl:pipeline-check-detection
+| Stage | Skill | Artifacts to Check |
+|---------------------+-----------------------+-----------------------------------------------|
+| Domain model | =pg-domain-model= | =**/domain_model.org= |
+| Synthetic data | =pg-domain-synth= | =src/simulation/**= or =src/synthesis/**= |
+| Data discovery | =pg-data-discovery= | =docs/data_receipt.md=, =sql/0*_*.sql= |
+| Data stabilize | =pg-data-stabilize= | DB-only: =contracts= schema |
+| ML formalization | =ml-formalization= | =**/problem_formalization.org= |
+| ML pipeline | =pg-ml-pipeline= | =**/experiment_config.yaml=, =sql/**ontology**= |
+| ML implementation | =ml-implement= | =Dockerfile.triage= or =src/experiment.py= |
+| ML evaluation | =ml-evaluate= | =**/evaluation_report.org= |
+| Post-model | =pg-post-model= | =**/*post-model*.org= or =**/*diagnostic*.org= |
+| OR formalization | =or-formalization= | =**/optimization_model.org= |
+| OR implementation | =or-implement= | =src/model.py= + =src/solve.py= |
+| Dialectical | =dialectical-or= | =**/*dialectical*=, =**/*contradiction*= |
+
+*** Dependency Checks
+
+#+NAME: src:dependency-rules
+#+begin_src text :exports code
+ml-implement   requires: ml-formalization OR pg-ml-pipeline
+ml-evaluate    requires: ml-implement
+pg-post-model  requires: ml-evaluate
+or-implement   requires: or-formalization
+pg-data-stabilize requires: pg-data-discovery
+pg-domain-synth   requires: pg-domain-model
+#+end_src
+
+** dialectical-or
+:PROPERTIES:
+:CUSTOM_ID: dialectical-or
+:END:
+
+*** Purpose
+
+Make the political content of technical design visible, analyzable, and actionable. Applies at any stage --- questions embedded assumptions in objectives, constraints, labels, and system boundaries.
+
+*** Core Thesis
+
+Objective functions encode political choices. Every optimization model distributes costs, benefits, control, and information in ways that serve some interests and subordinate others.
+
+*** Three Problem Classes
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align L{0.15\textwidth}|L{0.35\textwidth}|L{0.35\textwidth}
+#+caption: Dialectical-OR problem classes
+#+name: tbl:dialectical-classes
+| Class | Description | Approach |
+|-------+---------------------------------+-----------------------------------------|
+| 1: Well-Defined | Stable formulation, known search space | Apply standard OR/ML without reservation |
+| 2: Contested | Disputed formulation, enumerable alternatives | Compute solution space under each, present tradeoffs |
+| 3: Ontologically Open | Categories themselves in question | Theorize and deliberate --- no algorithm resolves |
+
+*** Five Methodological Frameworks
+
+1. *Pareto-Political Mapping* --- multi-objective optimization as class analysis
+2. *Bifurcation Analysis* --- crisis mapping, regime boundaries, fragility
+3. *VSM Institutional Design* --- governance pathologies, regulatory architecture
+4. *Categorical Co-Design* --- compositional architecture, interface compatibility
+5. *Dialectical Simulation* --- emergent dynamics, empirical contradiction classification
+
+* Database Schema Reference
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.15\textwidth}|L{0.20\textwidth}|L{0.25\textwidth}|L{0.30\textwidth}
+#+caption: Database schemas and tables across pipeline stages
+#+name: tbl:schema-reference
+| Schema | Table | Created By | Purpose |
+|------------------+----------------------------+----------------------------+----------------------------------------------|
+| =raw= | =*= | pg-data-discovery | Raw ingestion, all text |
+| =raw_synthetic= | =*= | pg-domain-synth | Synthetic data (segregated) |
+| =clean= | =*= | pg-data-discovery | Typed, validated, standardized |
+| =lineage= | =load_log= | pg-data-discovery | Raw to clean transformation tracking |
+| =lineage= | =transform_log= | pg-data-discovery | Transformation documentation |
+| =ontology= | =entities= | pg-data-discovery / pg-ml-pipeline | Entity identifiers with type and attributes |
+| =ontology= | =events= | pg-data-discovery / pg-ml-pipeline | Domain events with occurred_at, knowledge_date |
+| =ontology= | =entity_attribute_history= | pg-ml-pipeline | Point-in-time entity attribute states |
+| =contracts= | =definitions= | pg-data-stabilize | Contract metadata (table, column, rule) |
+| =contracts= | =violations= | pg-data-stabilize | Rows failing validation |
+| =contracts= | =monitoring_*= | pg-data-stabilize | Quality tracking materialized views |
+| =ml= | =cohort= | pg-ml-pipeline | Eligible entities per as_of_date |
+| =ml= | =labels= | pg-ml-pipeline | Computed labels per (entity, as_of_date) |
+| =ml= | =temporal_splits= | pg-ml-pipeline | Train/validation boundary dates |
+| =ml= | =split_definitions= | pg-ml-pipeline | Split metadata (role, as_of_date) |
+| =ml= | =feature_registry= | pg-ml-pipeline | Feature definitions |
+| =ml= | =feature_matrix= | pg-ml-pipeline | Wide feature table |
+| =ml= | =collate= | pg-ml-pipeline | Pre-aggregated events |
+| =results= | =model_registry= | pg-ml-pipeline | Trained models with hyperparameters |
+| =results= | =predictions= | pg-ml-pipeline | Model predictions with provenance |
+| =results= | =evaluations= | pg-ml-pipeline | Per-split metrics |
+| =results= | =model_groups= | pg-ml-pipeline | Logical model groupings |
+| =triage_metadata= | =models= | ml-implement (Triage) | Triage model metadata |
+| =test_results= | =predictions= | ml-implement (Triage) | Triage predictions |
+| =test_results= | =evaluations= | ml-implement (Triage) | Triage evaluation metrics |
+
+* File Artifacts Reference
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.20\textwidth}|L{0.35\textwidth}|L{0.32\textwidth}
+#+caption: File artifacts produced by each skill with detection patterns
+#+name: tbl:file-artifacts
+| Skill | Artifact | Detection Pattern |
+|------------------------+-----------------------------------+--------------------------------------|
+| pg-domain-model | =domain_model.org= | =**/domain_model.org= |
+| pg-domain-model | =ontology_scaffold.sql= | =**/ontology_scaffold.sql= |
+| pg-domain-model | =experiment_config.yaml= | =**/experiment_config.yaml= |
+| pg-domain-model | =etl_mapping_template.org= | =**/etl_mapping_template.org= |
+| pg-domain-model | =dashboard_spec.yaml= | =**/dashboard_spec.yaml= |
+| pg-domain-synth | Synthetic CSV/JSON files | =synthetic_data/**= |
+| pg-domain-synth | =synth_config.yaml= | =**/synth_config*.yaml= |
+| pg-data-discovery | =docs/data_receipt.md= | =docs/data_receipt.md= |
+| pg-data-discovery | Schema setup SQL | =sql/0*_*.sql= |
+| pg-data-discovery | Project CLAUDE.md | =CLAUDE.md= |
+| pg-data-stabilize | (DB-only) | =contracts= schema in PostgreSQL |
+| ml-formalization | =problem_formalization.org= | =**/problem_formalization.org= |
+| pg-ml-pipeline | =experiment_config.yaml= | =**/experiment_config.yaml= |
+| pg-ml-pipeline | Ontology SQL | =sql/**ontology**= |
+| ml-implement (Triage) | =Dockerfile.triage= | =Dockerfile.triage= |
+| ml-implement (Triage) | =docker-compose.yaml= | =docker-compose.yaml= |
+| ml-implement (Custom) | =src/experiment.py= or =src/train.py= | =src/train.py= or =src/experiment.py= |
+| ml-implement (Custom) | =pyproject.toml= | =pyproject.toml= with ML deps |
+| ml-evaluate | =evaluation-report.org= | =**/evaluation_report.org= |
+| pg-post-model | ={model_id}-post-model-diagnostic.org= | =**/*post-model*.org= |
+| or-formalization | =optimization_model.org= | =**/optimization_model.org= |
+| or-implement | =src/model.py= + =src/solve.py= | =src/model.py= AND =src/solve.py= |
+| dialectical-or | Dialectical analysis docs | =**/*dialectical*= |
+
+* Full Dependency Graph
+
+#+NAME: src:full-dependency-graph
+#+begin_src text :exports code
+                    +-- pg-domain-model
+                    |        |
+                    |        v
+                    |   pg-domain-synth ------+
+                    |                         |
+    Track A --------+                         |
+                                              |  (synthetic or real data)
+                                              v
+    Track B: pg-data-discovery ---------> pg-data-stabilize
+                    |
+                    v
+    Track C: ml-formalization
+                    |
+                    v
+             pg-ml-pipeline
+                    |
+                    v
+             ml-implement --------+
+                    |             |
+                    v             |  (Triage or Custom)
+             ml-evaluate          |
+                    |             |
+                    v             |
+             pg-post-model        |
+                                  |
+    Track D: or-formalization     |
+                    |             |
+                    v             |
+             or-implement         |
+                                  |
+    Cross-cutting:                |
+             dialectical-or ------+ (applies at any stage)
+             pipeline-check       (read-only audit at any time)
+
+
+    Legend:
+    -----> = requires (upstream must be DONE or PARTIAL)
+    ------+ = optional connection
+#+end_src
+
+* Validation & Quality Assurance Skills
+
+The pipeline includes a suite of validation skills that can be applied at various stages to ensure quality, correctness, and robustness.
+
+** Overview
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.18\textwidth}|L{0.18\textwidth}|L{0.25\textwidth}|L{0.25\textwidth}
+#+caption: Validation skills mapped to pipeline stages
+#+name: tbl:validation-skills
+| Skill | Pipeline Stage | What It Validates | Output |
+|------------------------------+-----------------------------+-------------------------------------------+------------------------------|
+| =pipeline-check= | Any (meta-audit) | Stage completion across all tracks | Inline status report |
+| =grill-me= | Pre-implementation | Design assumptions, requirements | Resolved decision synthesis |
+| =tdd= | During implementation | Behavior tests via red-green-refactor | Tested, verified features |
+| =review= | Pre-deployment | OR math alignment, Python quality, org | Structured review report |
+| =simplify= | Post-implementation | Redundancy, readability, complexity | Refactored code |
+| =type-check= | During/post implementation | Python type hints, linting | Type errors, lint warnings |
+| =ml-evaluate= | Post-training (Track C) | Model selection, bias, interpretability | Evaluation report (.org) |
+| =pg-post-model= | Post-selection (Track C) | Error trees, calibration, prototypes | Diagnostic report (.org) |
+| =pg-data-stabilize= | Post-discovery (Track B) | Data contracts, validation gates | Production contracts in PG |
+| =supabase-postgres-best-practices= | Continuous | Query performance, indexes, RLS | Optimization guidance |
+| =org-fix= | Document authoring | Org-mode conventions (headers, attrs) | Fixed org file |
+| =pdf-review= | Post-export | PDF layout, typography, formatting | Per-page pass/fail report |
+| =paper-review= | Pre-submission | Academic paper quality (6 reviewers) | Structured review + actions |
+| =critique= | On demand (manual only) | Design quality (harsh, unfiltered) | Brutal criticism |
+
+** Pre-Implementation Validation
+
+*** grill-me --- Requirements Stress-Test
+
+Interviews you relentlessly about a plan or design, resolving each branch of the decision tree depth-first. Covers 8 categories: scope, assumptions, edge cases, dependencies, alternatives, failure modes, sequencing, validation. Use before starting any non-trivial implementation.
+
+#+NAME: src-grill-example
+#+begin_src text :exports code
+/grill-me
+
+"I'm planning to build the feature matrix using materialized views
+ refreshed by pg_cron instead of a batch Python script."
+#+end_src
+
+*** critique --- Harsh Design Feedback
+
+Three-persona attack (Script Assassin, Violation Prophet, Compliance Counter) triggered *only* by explicit request. Useful for stress-testing formalization documents, experiment configs, or architecture decisions.
+
+** Development-Time Validation
+
+*** tdd --- Test-Driven Development
+
+Red-green-refactor cycle for Python. Writes a single failing test first, then the minimal implementation to pass it, then refactors. Uses =pytest= as framework. Tracer-bullet approach: prove the architecture works end-to-end in the first cycle, then fill in breadth.
+
+Key rules:
+- Tests focus on behavior, not implementation details
+- Tests use public interfaces only (survive refactors)
+- One assertion per test (with rare exceptions)
+- No speculative features: only code needed to pass the current test
+
+*** type-check --- Python Static Analysis
+
+Runs =mypy= and =ruff= on Python code. Catches type errors, missing annotations, linting violations, and import issues before runtime.
+
+*** review --- OR-Focused Code Review
+
+Specialized for Operations Research implementations. Checks:
+- *Python quality*: type hints, docstrings, error handling, naming
+- *OR correctness*: mathematical formulation matches code, index sets correct, units consistent, constraint/objective alignment
+- *Org-mode*: source blocks, math notation, session continuity, exports
+- *Tests*: edge cases, constraint violations, feasibility handling
+
+Output is a structured review with critical/major/minor classification.
+
+*** simplify --- Code Quality Refactoring
+
+Post-implementation pass to reduce complexity without changing behavior. Eliminates redundancy, flattens deep nesting, modernizes idioms, improves readability. Always verifies external behavior is preserved.
+
+** Data Pipeline Validation (Track B)
+
+*** pg-data-stabilize --- Data Contracts
+
+Adds PostgreSQL-native validation to the data pipeline:
+- *Contracts*: per-row validation using DOMAINs + CHECK constraints
+- *Rejection semantics*: rows that fail go to =contracts.violations=, not lost
+- *Scheduling*: =pg_cron= for recurring ingestion
+- *Monitoring*: materialized views for data quality dashboards
+- *Alerts*: =LISTEN/NOTIFY= channels for threshold breaches
+
+*** supabase-postgres-best-practices --- Database Performance
+
+8-priority rule system for PostgreSQL performance:
+1. *CRITICAL*: Missing indexes, inefficient JOINs, full scans, connection pools
+2. *HIGH*: Partial indexes, schema design patterns
+3. *MEDIUM*: Concurrency, locking, caching, batching
+4. *LOW*: Advanced features, partitioning, extensions
+
+Apply continuously during schema design and query optimization.
+
+** ML Pipeline Validation (Track C)
+
+*** ml-evaluate --- Model Selection & Bias Audit
+
+The primary evaluation gate after training. Produces an 8-section report:
+
+1. *Cohort & Label Results*: base rates, NULL rates, entity counts per split
+2. *Model Grid Status*: algorithm/hyperparameter completion tracking
+3. *Temporal Performance*: primary metric over time (stability check)
+4. *Model Selection (Audition)*: pick consistent model, not peak performer
+5. *Rayid Curves*: precision/recall vs population % (for stakeholders)
+6. *Feature Importance*: top 30 features (domain sanity check)
+7. *Crosstabs*: feature differences between top-k% and bottom populations
+8. *Bias Audit*: disparate impact >0.8, FPR diff <0.05, precision parity within 10%
+
+*** pg-post-model --- Deep Model Diagnostics
+
+9-step diagnostic battery on the *selected* model:
+
+1. *Cross-tabs*: feature razones + p-values
+2. *P-R-k curve*: with vertical line at operational capacity
+3. *Score distributions*: positive vs negative histograms
+4. *Calibration*: reliability diagram
+5. *Jaccard similarity*: overlap between model prediction lists
+6. *Error trees*: shallow decision tree on FP/FN → human-readable rules
+7. *Near-miss analysis*: entities near decision boundary
+8. *Prototype identification*: most typical TP/FP/FN/TN entities
+9. *Temporal stability*: fixed model across time splits
+
+** Document & Export Validation
+
+*** org-fix --- Org Convention Validator
+
+Checks and auto-repairs org-mode files against project conventions:
+- Required headers (TITLE, AUTHOR, DATE, KEYWORDS, LANGUAGE, THEME, OPTIONS)
+- Image attributes (attr_latex, attr_org, attr_html, caption, name)
+- Table attributes (rowcolors, booktabs, placement)
+- Source block names
+- Creates =.bak= backup before auto-repair
+
+*** pdf-review --- Visual PDF QA
+
+Renders PDF pages and fans out parallel =pdf-qa-agent= instances. Reports structured pass/fail per page with specific findings on layout, typography, formatting. Use for PDFs >3 pages.
+
+*** paper-review --- Academic Paper Review
+
+6-agent parallel review simulating an academic review panel. Each agent reviews from a different perspective (methodology, reproducibility, clarity, etc.). Produces structured review with prioritized action items.
+
+** Validation Workflow by Pipeline Stage
+
+#+NAME: src-validation-workflow
+#+begin_src text :exports code
+Pre-implementation:
+  grill-me → resolve design assumptions
+  critique → (optional) harsh design feedback
+
+During development:
+  tdd → red-green-refactor cycle
+  type-check → static analysis
+  review → code quality + OR correctness
+
+Data pipeline (Track B):
+  pg-data-stabilize → data contracts + monitoring
+  supabase-postgres-best-practices → query performance
+
+ML pipeline (Track C):
+  ml-evaluate → model selection + bias audit
+  pg-post-model → deep model diagnostics
+
+Document export:
+  org-fix → convention compliance
+  pdf-review → visual layout QA
+  paper-review → academic quality
+
+Meta-audit (any time):
+  pipeline-check → stage completion status
+#+end_src
+
+* Quick Reference
+
+#+latex: \rowcolors[]{1}{}{gray!10}
+#+attr_latex: :placement [H]
+#+attr_latex: :environment longtable :font \small :center t :booktabs t :rmlines t :align L{0.30\textwidth}|L{0.22\textwidth}|L{0.32\textwidth}
+#+caption: Quick reference --- "I want to..." lookup table
+#+name: tbl:quick-reference
+| I want to... | Run this skill | Prerequisite |
+|-----------------------------------------------+---------------------+---------------------------------|
+| Model a problem before data arrives | =pg-domain-model= | Know the problem type |
+| Generate synthetic data for demos | =pg-domain-synth= | =pg-domain-model= |
+| Load and explore partner data | =pg-data-discovery= | Partner data files |
+| Harden pipeline for production | =pg-data-stabilize= | =pg-data-discovery= |
+| Define what to predict (before code) | =ml-formalization= | Understanding of the domain |
+| Set up ML ontology, cohort, labels, features | =pg-ml-pipeline= | =pg-data-discovery= + =ml-formalization= |
+| Train models (Triage or custom) | =ml-implement= | =ml-formalization= |
+| Select and evaluate models | =ml-evaluate= | =ml-implement= |
+| Deep diagnostics on selected model | =pg-post-model= | =ml-evaluate= |
+| Formalize an optimization problem | =or-formalization= | Problem description |
+| Implement solver code | =or-implement= | =or-formalization= |
+| Audit project pipeline status | =pipeline-check= | None (read-only) |
+| Question political assumptions in design | =dialectical-or= | None (applies at any stage) |
+| Migrate from Pydantic/Parquet to PG-first | =pg-data-discovery= | Existing Pydantic project |
+| Check temporal stability of data | =pg-data-discovery= | Data loaded in =raw.*= |
+| Define data contracts | =pg-data-stabilize= | Schema understood from exploration |
+| Run bias audit on trained models | =ml-evaluate= | =ml-implement= |
+| Analyze errors of a specific model | =pg-post-model= | Model selected via =ml-evaluate= |
+| Compare Triage vs custom pipeline | =ml-implement= | =ml-formalization= (check compatibility) |
+| Stress-test a design before building | =grill-me= | Plan or design to interrogate |
+| Write code test-first | =tdd= | Feature/bug description |
+| Review OR implementation quality | =review= | Code or org file |
+| Simplify complex code | =simplify= | Working code to refactor |
+| Run Python type checks | =type-check= | Python files |
+| Validate org file conventions | =org-fix= | Org file |
+| Visual QA of exported PDF | =pdf-review= | PDF file (>3 pages) |
+| Academic paper pre-submission review | =paper-review= | Org manuscript |
+| Audit PostgreSQL query performance | =supabase-postgres-best-practices= | Schema + queries |
+| Get harsh design feedback | =critique= | Must explicitly request |
+| Generate what-if scenarios | =pg-domain-synth= | =pg-domain-model= |
