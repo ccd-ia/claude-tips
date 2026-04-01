@@ -1,0 +1,347 @@
+#+TITLE: Domain Model: [DOMAIN NAME]
+#+AUTHOR: Adolfo De Unánue
+#+DATE: [DATE]
+#+PROPERTY: header-args:sql :engine postgresql
+#+PROPERTY: header-args:mermaid :file ./diagrams/
+#+STARTUP: overview
+#+OPTIONS: toc:3 num:t
+
+# This file is the single source of truth for the domain model.
+# It is both a human-readable specification and the input for
+# pipeline artifact generation (run domain_to_pipeline.py).
+#
+# VERSION HISTORY:
+# v0.1 [DATE] - Initial domain model (pre-data)
+# v0.2 [DATE] - Refined after first data exploration
+# v0.3 [DATE] - Updated with partner feedback
+
+* Problem Statement
+
+  [2-3 sentences describing what we're trying to do, for whom, and why.]
+
+* System Boundary
+  :PROPERTIES:
+  :CUSTOM_ID: boundary
+  :END:
+
+** Description
+
+   [Prose description of the system boundary.]
+
+** Inside the boundary (endogenous)
+
+   - [things the model explains]
+
+** Outside the boundary (exogenous)
+
+   - [things taken as given]
+
+** Entry points
+
+   - [how things enter the system]
+
+** Exit points
+
+   - [how things leave the system]
+
+** Boundary diagram
+
+   #+begin_src mermaid
+   graph LR
+       subgraph Exogenous
+           EXT1[External input 1]
+           EXT2[External input 2]
+       end
+       subgraph System Boundary
+           A[Component A] --> B[Component B]
+           B --> C[Component C]
+       end
+       EXT1 --> A
+       C --> EXT3[External output]
+   #+end_src
+
+* Entities
+  :PROPERTIES:
+  :CUSTOM_ID: entities
+  :END:
+
+** Primary Entities
+
+   | Entity Type | Identifier | Lifecycle | Key Attributes |
+   |-------------+------------+-----------+----------------|
+   |             |            |           |                |
+
+** Secondary Entities
+
+   | Entity Type | Identifier | Relationship to Primary |
+   |-------------+------------+------------------------|
+   |             |            |                        |
+
+** Reference Entities
+
+   | Entity Type | Spatial? | Description |
+   |-------------+----------+-------------|
+   |             |          |             |
+
+* Events
+  :PROPERTIES:
+  :CUSTOM_ID: events
+  :END:
+
+** Event Catalog
+
+   | Event Type | Entity Type | Key Attributes | Avg Reporting Delay |
+   |------------+-------------+----------------+--------------------|
+   |            |             |                |                    |
+
+** Reporting Delay Analysis
+
+   [Discussion of knowledge_date vs occurred_at gaps per event type.
+   Which events have significant delays? How does this affect feature computation?]
+
+* State Variables
+  :PROPERTIES:
+  :CUSTOM_ID: states
+  :END:
+
+** State Transition Diagram
+
+   #+begin_src mermaid
+   stateDiagram-v2
+       [*] --> state1
+       state1 --> state2: event_a
+       state2 --> state3: event_b
+       state3 --> [*]
+   #+end_src
+
+** Static Attributes (never change)
+
+   | Entity Type | Attribute | Type | Description |
+   |-------------+-----------+------+-------------|
+   |             |           |      |             |
+
+** Slowly Changing Attributes (tracked as state_change events)
+
+   | Entity Type | Attribute | Expected Change Frequency | Trigger |
+   |-------------+-----------+--------------------------+---------|
+   |             |           |                          |         |
+
+* Dynamics
+  :PROPERTIES:
+  :CUSTOM_ID: dynamics
+  :END:
+
+** State Transitions
+
+   [Detailed description of allowed transitions, conditions, and expected
+   path distributions.]
+
+   #+begin_example
+   Expected path distribution:
+   Happy path:         ~X%
+   Variant A:          ~Y%
+   Exceptional:        ~Z%
+   #+end_example
+
+** Expected Distributions
+
+   | Quantity | Distribution | Rationale | Rough Parameters |
+   |----------+--------------+-----------+------------------|
+   |          |              |           |                  |
+
+** Temporal Patterns
+
+   | Pattern | Period | Expected Effect | Mechanism |
+   |---------+--------+-----------------+-----------|
+   |         |        |                 |           |
+
+** Mathematical Formulation
+
+*** Decision variables
+
+    [What can be controlled?]
+
+*** Objective function
+
+    [What are we optimizing? Whose perspective does this encode?]
+
+    #+begin_src latex
+    \min_{x} f(x) \quad \text{subject to} \quad g_i(x) \leq 0
+    #+end_src
+
+*** Constraints
+
+    | Constraint | Type | Expression | Rationale |
+    |------------+------+------------+-----------|
+    |            |      |            |           |
+
+*** Alternative formulations (different political choices)
+
+    [Document at least one alternative objective that would serve
+    a different stakeholder's interests.]
+
+** Causal Mechanisms
+
+*** Causal loop diagram
+
+    #+begin_src mermaid
+    graph TD
+        A[Cause A] -->|+| B[Effect B]
+        B -->|+| C[Effect C]
+        C -->|+| A
+    #+end_src
+
+*** Key causal hypotheses
+
+    | Cause | Effect | Sign | Delay | Testable Prediction |
+    |-------+--------+------+-------+---------------------|
+    |       |        |      |       |                     |
+
+*** Feedback loops
+
+    - Reinforcing: [describe]
+    - Balancing: [describe]
+
+* Decisions
+  :PROPERTIES:
+  :CUSTOM_ID: decisions
+  :END:
+
+  | Decision | Who Decides | When | Info Available | Capacity |
+  |----------+-------------+------+----------------+----------|
+  |          |             |      |                |          |
+
+* Objectives
+  :PROPERTIES:
+  :CUSTOM_ID: objectives
+  :END:
+
+** Stakeholder objectives
+
+   | Stakeholder | Objective | Tension With |
+   |-------------+-----------+-------------|
+   |             |           |             |
+
+** Chosen operational objective
+
+   [What we're actually optimizing and why.]
+
+** Political content
+
+   [How does this choice favor some interests over others?]
+
+** Fairness constraints
+
+   [Subgroups across which we must audit model performance.]
+
+* Constraints
+  :PROPERTIES:
+  :CUSTOM_ID: constraints
+  :END:
+
+** Physical constraints
+
+   - [capacity, processing time, physical limits]
+
+** Institutional constraints
+
+   - [regulations, working hours, legal requirements]
+
+** Political constraints
+
+   - [budget visibility, stakeholder sensitivities]
+
+** Data constraints
+
+   - [what can we realistically observe?]
+
+* Observation Model
+  :PROPERTIES:
+  :CUSTOM_ID: observation
+  :END:
+
+** Expected Data Sources
+
+   | Entity/Event | Expected Source | Granularity | Format |
+   |--------------+----------------+-------------+--------|
+   |              |                |             |        |
+
+** Expected Data Quality Issues
+
+   - [missing data patterns]
+   - [known encoding issues]
+   - [expected inconsistencies]
+
+** ETL Mapping Template
+
+   /This section is filled in when partner data arrives./
+
+   | Partner Column | Maps To | Ontology Element | Transform |
+   |----------------+---------+------------------+-----------|
+   |                |         |                  |           |
+
+* Presentation Layer
+  :PROPERTIES:
+  :CUSTOM_ID: presentation
+  :END:
+
+** Executive Audience
+
+*** Key narrative
+
+    [2-3 sentences: what's the story we're telling?]
+
+*** KPIs
+
+    | KPI | Definition | Target/Baseline | Visualization |
+    |-----+------------+-----------------+---------------|
+    |     |            |                 |               |
+
+*** Deliverable format
+
+    [PPTX/DOCX/beamer slides. Frequency: monthly/quarterly.]
+
+** Technical Audience
+
+*** Analyses
+
+    | Analysis | Method | Output | Tool |
+    |----------+--------+--------+------|
+    |          |        |        |      |
+
+*** Deliverable format
+
+    [Org-mode notebooks, Jupyter, technical reports.]
+
+** Operational Audience
+
+*** Dashboard specification
+
+    | Panel | Metrics | Refresh | Alert Threshold |
+    |-------+---------+---------+-----------------|
+    |       |         |         |                 |
+
+*** Deliverable format
+
+    [Streamlit/Panel dashboard, refreshed daily/hourly.]
+
+* Pipeline Artifacts
+  :PROPERTIES:
+  :CUSTOM_ID: artifacts
+  :END:
+
+  /Generated by domain_to_pipeline.py. Do not edit manually./
+
+  - ontology_scaffold.sql
+  - experiment_config.yaml
+  - etl_mapping_template.org
+  - dashboard_spec.yaml
+
+* Changelog
+  :PROPERTIES:
+  :CUSTOM_ID: changelog
+  :END:
+
+  | Version | Date | Changes |
+  |---------+------+---------|
+  | v0.1    |      | Initial domain model |

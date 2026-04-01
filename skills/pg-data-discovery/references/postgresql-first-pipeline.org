@@ -1,0 +1,414 @@
+#+TITLE: PostgreSQL-First Data Pipeline: Discovery → Stabilization
+#+AUTHOR: Adolfo De Unánue
+#+DATE: 2026-03-03
+#+PROPERTY: header-args:sql :engine postgresql
+#+STARTUP: overview
+#+OPTIONS: toc:3 num:t
+
+* Motivation
+
+  /"Use the right tool for the right job" — the rallying cry of every database vendor's marketing department./
+
+  Every specialized database we add to a project is another system to maintain,
+  back up, monitor, secure, and debug at 3 AM. For institutional deployments —
+  government agencies, port authorities, universities — operational simplicity
+  is paramount. PostgreSQL, with its extensions (PostGIS, pgvector, TimescaleDB),
+  covers 80-90% of what we need from a single, well-understood system.
+
+  This document describes the two-phase data pipeline methodology used by
+  Adolfo De Unánue, implemented as two Claude Code skills:
+
+  1. *pg-data-discovery*: exploratory ingestion from partner data
+  2. *pg-data-stabilize*: production hardening for recurring pipelines
+
+* Architecture Overview
+
+** Five-Skill System
+
+   #+begin_example
+   ~/.claude/CLAUDE.md                  ← Global guardrails (lean, ~100 lines)
+   ~/.claude/skills/pg-domain-model/    ← Skill 0: domain modeling (pre-data)
+   ~/.claude/skills/pg-domain-synth/    ← Skill 1: synthetic data + demos
+   ~/.claude/skills/pg-data-discovery/  ← Skill 2: exploration pipeline
+   ~/.claude/skills/pg-ml-pipeline/     ← Skill 3: ML problem definition
+   ~/.claude/skills/pg-data-stabilize/  ← Skill 4: production hardening
+   project-root/CLAUDE.md              ← Generated per project
+   #+end_example
+
+** Data Lifecycle
+
+   #+begin_example
+   Problem knowledge (domain expertise, OR literature, prior projects)
+       │
+       ▼
+   ┌─────────────────────────────────────────────────┐
+   │  SKILL 0: DOMAIN MODEL (pg-domain-model)        │
+   │                                                  │
+   │  System boundary → Entities → Events → States   │
+   │  → Dynamics (5 layers) → Decisions → Objectives  │
+   │  → Constraints → Observation model → Presentation│
+   │                                                  │
+   │  Output: domain_model.org                        │
+   │          ontology_scaffold.sql                   │
+   │          experiment_config.yaml                  │
+   │          etl_mapping_template.org                │
+   └─────────────────────────────────────────────────┘
+       │
+       │  (before data arrives: generate demos, validate pipeline)
+       ▼
+   ┌─────────────────────────────────────────────────┐
+   │  SKILL 1: SYNTHETIC (pg-domain-synth)           │
+   │                                                  │
+   │  DES engine (faithful simulation for demos)      │
+   │  Sampling engine (fast, for pipeline testing)    │
+   │  Realistic IDs (ISO 6346, CURP, UN/LOCODE)     │
+   │  Populated dashboards, slides, notebooks         │
+   │  What-if scenario generation                     │
+   └─────────────────────────────────────────────────┘
+       │
+       │  (partner data arrives → fill ETL mapping)
+       ▼
+   ┌─────────────────────────────────────────────────┐
+   │  SKILL 1: DISCOVERY (pg-data-discovery)         │
+   │                                                  │
+   │  raw.*  ──→  lineage.*  ──→  clean.*            │
+   │  (all text)   (tracking)     (typed, no impute) │
+   │  ETL guided by etl_mapping_template.org         │
+   └─────────────────────────────────────────────────┘
+       │
+       │  (if ML project)
+       ▼
+   ┌─────────────────────────────────────────────────┐
+   │  SKILL 2: ML PIPELINE (pg-ml-pipeline)          │
+   │                                                  │
+   │  Problem definition (5 questions)                │
+   │       │                                          │
+   │       ▼                                          │
+   │  ontology.entities + ontology.events             │
+   │       │                                          │
+   │       ▼                                          │
+   │  ml.cohort + ml.labels                           │
+   │       │                                          │
+   │       ▼                                          │
+   │  ml.temporal_splits  ──→  ml.feature_matrix      │
+   │       │                                          │
+   │       ▼                                          │
+   │  model.fit() (Python)  ──→  results.*            │
+   │       │                                          │
+   │       ▼                                          │
+   │  evaluation + bias audit                         │
+   └─────────────────────────────────────────────────┘
+       │
+       │  (schema stabilizes, partner sends recurring data)
+       ▼
+   ┌─────────────────────────────────────────────────┐
+   │  SKILL 3: STABILIZATION (pg-data-stabilize)     │
+   │                                                  │
+   │  contracts.definitions  ──→  validation gate     │
+   │                                    │             │
+   │                   ┌────────────────┼──────┐      │
+   │                   ▼                ▼      ▼      │
+   │            violations     clean.*    alerts      │
+   │            (logged)       (valid)    (pg_notify) │
+   │                                                  │
+   │  pg_cron scheduling                              │
+   │  monitoring views                                │
+   │  Parquet cold archival (optional)                │
+   └─────────────────────────────────────────────────┘
+   #+end_example
+
+* Phase 1: Discovery
+
+** Philosophy
+
+   Partner data — especially from Mexican government agencies and institutional
+   clients — is messy, inconsistent, and poorly documented. We don't know the
+   schema upfront. Defining contracts before seeing the data is premature.
+
+   PostgreSQL is the exploration environment, not just the destination:
+   - Load everything as ~text~ so nothing fails at ingestion
+   - Profile and query inside the database using SQL
+   - Let the schema emerge from the data
+
+** Schema Architecture
+
+   | Schema     | Purpose                         | Rules                              |
+   |------------+---------------------------------+------------------------------------|
+   | ~raw~      | Partner data as received        | One file = one table. All ~text~.  |
+   | ~clean~    | Typed, renamed, unified         | No imputations. Nulls preserved.   |
+   | ~lineage~  | Provenance and quality tracking | Load log, transform log, profiles. |
+   | ~ontology~ | Semantic layer (ML only)        | Entities + Events with JSONB.      |
+   | ~features~ | Feature store (ML only)         | Materialized views from ontology.  |
+   | ~results~  | Model governance (ML only)      | Registry, predictions, evaluations.|
+
+** Step-by-Step
+
+*** Raw Ingestion
+
+    #+begin_src sql
+    -- Every column as text. No exceptions.
+    create table raw.contenedores_2024 (
+        folio text,
+        fecha_arribo text,
+        puerto_origen text,
+        peso_kg text,
+        _source_file text default 'contenedores_2024.csv',
+        _loaded_at timestamptz default now()
+    );
+    #+end_src
+
+    Rules:
+    - One file → one table, table name = file name (sanitized)
+    - All columns ~text~ (never ~varchar~, never infer types)
+    - Add ~_source_file~ and ~_loaded_at~ metadata columns
+    - Log every load to ~lineage.load_log~
+
+*** Profiling
+
+    After loading, profile every column:
+    - Null rates, distinct counts, value distributions
+    - Type detection: which columns look like integers, dates, booleans?
+    - Sample values for human inspection
+
+    The ~profile_table.py~ script automates this and populates
+    ~lineage.column_profile~.
+
+*** Clean Transformation
+
+    #+begin_src sql
+    create table clean.contenedores as
+    select
+        folio::integer as container_id,
+        nullif(fecha_arribo, '')::timestamptz as arrival_time,
+        puerto_origen as origin_port,
+        nullif(peso_kg, '')::numeric as weight_kg,
+        _source_file
+    from raw.contenedores_2024;
+    #+end_src
+
+    Rules:
+    - Fix types with explicit casts
+    - Standardize names (lowercase, snake_case)
+    - Unify tables from different files
+    - *No imputations* — nulls stay null
+    - Log transforms to ~lineage.transform_log~
+
+*** Ontology (ML Projects)
+
+    #+begin_src sql
+    -- Entities: things we predict about
+    insert into ontology.entities (entity_type, source_id, attributes)
+    select 'container', container_id::text,
+           jsonb_build_object('origin_port', origin_port)
+    from clean.contenedores;
+
+    -- Events: things that happen to entities
+    insert into ontology.events (entity_id, event_type, occurred_at, attributes)
+    select e.entity_id, 'arrival', c.arrival_time,
+           jsonb_build_object('weight_kg', c.weight_kg)
+    from clean.contenedores c
+    join ontology.entities e
+      on e.entity_type = 'container'
+      and e.source_id = c.container_id::text;
+    #+end_src
+
+** ML Pipeline
+
+*** Temporal Cross-Validation
+
+    Never random splits. Train on the past, validate on the future.
+
+    #+begin_example
+      |===== features =====|###### label ######|     split 1
+           |===== features =====|###### label ######|     split 2
+                |===== features =====|###### label ######|     split 3
+                                                  ^ prediction point
+    #+end_example
+
+*** Feature Engineering in SQL
+
+    Features are computed from the ontology using SQL with explicit
+    temporal boundaries. No future leakage.
+
+    #+begin_src sql
+    create materialized view features.event_count_30d as
+    select
+        e.entity_id,
+        s.prediction_date as as_of_date,
+        count(ev.event_id) as event_count_30d
+    from ontology.entities e
+    cross join splits s
+    left join ontology.events ev
+        on e.entity_id = ev.entity_id
+        and ev.occurred_at >= s.prediction_date - interval '30 days'
+        and ev.occurred_at < s.prediction_date
+    group by e.entity_id, s.prediction_date;
+    #+end_src
+
+*** Model Governance
+
+    Every model training run logged to ~results.model_registry~:
+    - Hyperparameters, feature list, temporal split boundaries
+    - Metrics (precision, recall, AUC at various thresholds)
+    - Bias audit across relevant subgroups
+
+*** Triage Integration
+
+    [[https://github.com/dssg/triage][Triage]] (from DSSG) automates temporal CV, feature generation, model
+    training, and evaluation. The ontology schema maps directly to Triage's
+    ~states~ and ~events~ tables.
+
+* Phase 2: Stabilization
+
+** Philosophy
+
+   Once the schema is understood through exploration, codify it. Contracts are
+   /retroactive/ — they capture what you learned, not what you assumed.
+
+   The key design decision: keep contracts PostgreSQL-native instead of
+   introducing Pydantic + Parquet + Great Expectations. One system to maintain.
+
+** Comparison: PostgreSQL-Native vs. Pydantic + Parquet
+
+   | Concern              | Pydantic + Parquet              | PostgreSQL-native                |
+   |----------------------+---------------------------------+----------------------------------|
+   | Per-row rejection    | Python catches bad rows         | ~validate_and_promote()~ in SQL  |
+   | Schema definition    | Pydantic models (.py files)     | DOMAINs + CHECK + contracts      |
+   | Validation speed     | ~1-5M rows/min (Pydantic v2)    | Comparable (SQL)                 |
+   | Disk (intermediate)  | Parquet: 10-20% of CSV          | raw text: 110-130% of CSV        |
+   | Monitoring           | Great Expectations HTML reports | Materialized views + SQL         |
+   | Scheduling           | Airflow / Prefect / Celery      | pg_cron                          |
+   | Systems to maintain  | PostgreSQL + Python + files     | PostgreSQL only                  |
+   | Debugging            | Python stack traces + files     | SQL queries on violations table  |
+
+   PostgreSQL-native wins on operational simplicity. Pydantic + Parquet wins
+   on disk compression for archival. For institutional deployments, simplicity
+   wins.
+
+** Contract Definition
+
+   #+begin_src sql
+   -- Not-null constraint
+   select contracts.add_contract(
+       'clean.contenedores', 'arrival_time', 'not_null',
+       '{}', 'Every container must have an arrival time'
+   );
+
+   -- Numeric range
+   select contracts.add_contract(
+       'clean.contenedores', 'weight_kg', 'range',
+       '{"min": 0, "max": 50000}',
+       'Container weight 0-50,000 kg'
+   );
+
+   -- Allowed values (categorical)
+   select contracts.add_contract(
+       'clean.contenedores', 'origin_port', 'allowed_values',
+       '{"values": ["CNSHA", "CNNGB", "KRPUS"]}',
+       'Origin port must be a known port code'
+   );
+
+   -- PostgreSQL DOMAINs for reusable types
+   create domain contracts.rfc_type as text
+       check (value ~ '^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$');
+   #+end_src
+
+** Validation Gate
+
+   #+begin_src sql
+   -- Validate incoming data and promote passing rows
+   select * from contracts.validate_and_promote(
+       'raw.contenedores_2024_q3',   -- new delivery
+       'clean.contenedores',          -- target
+       true                           -- log violations
+   );
+   -- Returns: (rows_passed, rows_failed, violations_logged)
+   #+end_src
+
+   Bad rows are logged to ~contracts.violations~ — queryable, auditable,
+   never silently dropped.
+
+** Scheduling with pg_cron
+
+   #+begin_src sql
+   -- Weekly pipeline: validate, promote, refresh features
+   select cron.schedule(
+       'weekly_pipeline',
+       '0 6 * * 1',
+       $$select run_weekly_pipeline()$$
+   );
+   #+end_src
+
+** Alerting
+
+   #+begin_src sql
+   -- Alert if >5% of rows fail validation
+   select contracts.set_alert_threshold(
+       'clean.contenedores', 0.05, 'validation_alert'
+   );
+
+   -- Application listens:
+   -- LISTEN validation_alert;
+   #+end_src
+
+** Cold Archival (Optional)
+
+   After validation, archive old raw tables to Parquet for space-efficient
+   storage on the NAS. This is a storage optimization, not part of the active
+   pipeline.
+
+* Anti-Patterns
+
+  These are the most common mistakes Claude Code makes. Each is documented
+  because it has actually happened in a project.
+
+  | Anti-Pattern                                 | Correct Approach                         |
+  |----------------------------------------------+------------------------------------------|
+  | Load data into geopandas for spatial joins   | Use PostGIS ~ST_*~ functions in SQL      |
+  | Read table into pandas for groupby/aggregate | Use SQL ~GROUP BY~, window functions     |
+  | Use ~varchar(n)~ for column types            | Always use ~text~                        |
+  | Define Pydantic contracts before exploration | Load raw as text first, contracts later  |
+  | Use Parquet as intermediate layer            | Use PostgreSQL schemas as pipeline stages |
+  | Use SQLite for "small" data                  | Use PostgreSQL schemas or TEMP tables    |
+  | Write CSV files between pipeline steps       | Write to PostgreSQL staging tables       |
+  | Impute missing values in clean schema        | Preserve nulls; impute at model time     |
+  | Random train/test splits on temporal data    | Temporal cross-validation only           |
+  | Feature engineering in pandas                | Feature engineering in SQL (mat. views)  |
+
+* Skill Installation
+
+  #+begin_src shell
+  # Copy skills to Claude Code skills directory
+  cp -r pg-domain-model/ ~/.claude/skills/
+  cp -r pg-domain-synth/ ~/.claude/skills/
+  cp -r pg-data-discovery/ ~/.claude/skills/
+  cp -r pg-ml-pipeline/ ~/.claude/skills/
+  cp -r pg-data-stabilize/ ~/.claude/skills/
+
+  # Place global CLAUDE.md
+  cp global-CLAUDE.md ~/.claude/CLAUDE.md
+  #+end_src
+
+  Skill trigger summary:
+
+  | Skill              | Trigger phrases                                           |
+  |--------------------+-----------------------------------------------------------|
+  | pg-domain-model    | "model this domain", "define the ontology"                |
+  |                    | "prepare before data arrives", "what entities do we need" |
+  | pg-domain-synth    | "generate synthetic data", "create a demo"                |
+  |                    | "simulate this domain", "what-if scenario"                |
+  | pg-data-discovery  | "received data", "load files", "set up ingestion"         |
+  |                    | "migrate to PostgreSQL-first"                             |
+  | pg-ml-pipeline     | "set up ML", "define the prediction problem"              |
+  |                    | "entities and events", "temporal cross-validation"        |
+  |                    | "configure Triage", "now let's do ML"                     |
+  | pg-data-stabilize  | "harden for production", "data contracts"                 |
+  |                    | "make this recurring", "schedule the pipeline"            |
+
+* References
+
+  - [[https://github.com/dssg/triage][Triage]] — ML pipeline for temporal cross-validation and model governance
+  - [[https://postgis.net/][PostGIS]] — Spatial operations in PostgreSQL
+  - [[https://github.com/pgvector/pgvector][pgvector]] — Vector similarity search in PostgreSQL
+  - [[https://www.timescale.com/][TimescaleDB]] — Time-series extension for PostgreSQL
+  - [[https://github.com/citusdata/pg_cron][pg_cron]] — Job scheduling inside PostgreSQL

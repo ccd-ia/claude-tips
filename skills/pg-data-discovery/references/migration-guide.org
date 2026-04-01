@@ -1,0 +1,423 @@
+#+TITLE: Migration Guide: Modern Stack → PostgreSQL-First
+#+AUTHOR: Adolfo De Unánue
+#+DATE: 2026-03-04
+#+STARTUP: overview
+#+OPTIONS: toc:2 num:t
+
+* Decision Framework
+
+  Don't migrate for architectural purity. Migrate when the current stack
+  is causing friction or when the next feature you need to build would be
+  easier on PostgreSQL.
+
+** Assessment Questions
+
+   For each project currently on the "modern stack" (Pydantic + Parquet +
+   possibly Great Expectations, Airflow, etc.), answer:
+
+   1. *Is the pipeline in production and stable?*
+      - Yes, no friction → Don't migrate. Add PostgreSQL layer on top if needed.
+      - Yes, but brittle → Consider partial migration (see Strategy B).
+      - No, still in development → Good candidate for full migration.
+
+   2. *Are Pydantic contracts causing friction?*
+      - Partner keeps changing formats, contracts break constantly → Migrate ingestion.
+      - Contracts are stable, rarely change → Keep them.
+
+   3. *Do you need to add ML or advanced analytics?*
+      - Yes → Add ontology + features + results schemas in PostgreSQL.
+        Existing Pydantic pipeline can keep feeding clean tables.
+      - No → Less urgency to migrate.
+
+   4. *Who will maintain this after handoff?*
+      - DBA or small institutional team → PostgreSQL-only is easier to maintain.
+      - Python-savvy data engineering team → Current stack may be fine.
+
+   5. *How many systems are involved?*
+      - PostgreSQL + Parquet files + Airflow + Python validation = 4 systems.
+        If this causes operational pain, simplify.
+      - PostgreSQL + one Python script = fine, not worth migrating.
+
+** Decision Matrix
+
+   | Situation                               | Strategy                         |
+   |-----------------------------------------+----------------------------------|
+   | Working production pipeline, no friction | A: Leave it, layer PostgreSQL    |
+   | Active development, contracts breaking   | C: Full migration                |
+   | Need to add ML/analytics                 | B: Partial migration (add PG)    |
+   | Approaching handoff to institution       | C: Full migration (simplify ops) |
+   | Prototype/exploration phase              | C: Full migration (start fresh)  |
+   | Multiple small Parquet-based projects    | D: Consolidate into one PG       |
+
+* Strategy A: Leave It, Layer PostgreSQL On Top
+
+** When to Use
+
+   The project works. The pipeline runs. You just need SQL-accessible data
+   for querying, dashboards, or as input to another system.
+
+** Approach
+
+   #+begin_example
+   Parquet files (existing, untouched)
+       │
+       ▼
+   Load script (keeps running as-is)
+       │
+       ▼
+   PostgreSQL clean.*  ← NEW: create typed tables, load from Parquet
+       │
+       ▼
+   analytics.* / ontology.* / features.*  ← NEW: whatever you need
+   #+end_example
+
+** Implementation
+
+   #+begin_src sql
+   -- Create clean tables that match existing Parquet schema
+   create table clean.entities (
+       entity_id integer primary key,
+       name text,
+       category text,
+       created_at timestamptz
+   );
+
+   -- Load from Parquet using pg_duckdb or external script
+   -- Option 1: DuckDB foreign data wrapper (if pg_duckdb available)
+   insert into clean.entities
+   select * from read_parquet('/data/entities.parquet');
+
+   -- Option 2: Python script
+   -- python3 load_parquet_to_pg.py --file /data/entities.parquet --table clean.entities
+   #+end_src
+
+** What Changes
+
+   - Parquet pipeline keeps running as before
+   - Add a PostgreSQL load step at the end (or replace Parquet consumers with SQL queries)
+   - New analytics/ML work happens in PostgreSQL
+   - Old Parquet files become the archival/backup layer
+
+** What Stays the Same
+
+   - Pydantic validation (if it's working, don't touch it)
+   - Airflow DAGs (if they're running reliably)
+   - File storage structure
+
+* Strategy B: Partial Migration (Add ML Layer)
+
+** When to Use
+
+   The existing ingestion pipeline is fine, but you need to add ML capabilities:
+   ontology, temporal CV, feature store, model governance.
+
+** Approach
+
+   #+begin_example
+   Existing pipeline (Pydantic → Parquet → PostgreSQL)
+       │
+       ▼
+   clean.* (already exists in PostgreSQL)
+       │
+       ▼  ← NEW FROM HERE
+   ontology.entities + ontology.events
+       │
+       ▼
+   features.* (SQL materialized views)
+       │
+       ▼
+   temporal cross-validation → model training → results.*
+   #+end_example
+
+** Implementation
+
+   #+begin_src shell
+   # Run the ontology and model registry setup scripts
+   psql "$DATABASE_URL" -f pg-data-discovery/scripts/create_ontology_tables.sql
+   psql "$DATABASE_URL" -f pg-data-discovery/scripts/create_model_registry.sql
+   #+end_src
+
+   #+begin_src sql
+   -- Map existing clean data to ontology
+   insert into ontology.entities (entity_type, source_id, source_table, attributes)
+   select
+       'container',
+       container_id::text,
+       'clean.containers',
+       jsonb_build_object(
+           'origin_port', origin_port,
+           'commodity', commodity_type
+       )
+   from clean.containers;
+
+   insert into ontology.events (entity_id, event_type, occurred_at, location, attributes)
+   select
+       e.entity_id,
+       'arrival',
+       c.arrival_time,
+       ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326),
+       jsonb_build_object('weight_kg', c.weight_kg)
+   from clean.containers c
+   join ontology.entities e
+     on e.source_id = c.container_id::text
+     and e.entity_type = 'container';
+   #+end_src
+
+** What Changes
+
+   - New schemas: ~ontology~, ~features~, ~results~
+   - Feature engineering in SQL (not pandas)
+   - Temporal cross-validation (not random splits)
+   - Model governance in PostgreSQL
+
+** What Stays the Same
+
+   - Pydantic ingestion pipeline
+   - Parquet files (archival)
+   - Everything upstream of clean.*
+
+* Strategy C: Full Migration
+
+** When to Use
+
+   - Pipeline is still in active development
+   - Pydantic contracts are causing more friction than value
+   - Project approaching handoff to institutional team
+   - Starting a new phase where "clean slate" is worth the cost
+
+** Approach
+
+   #+begin_example
+   Partner files (original sources)
+       │
+       ▼
+   raw.* (all text, pg-data-discovery methodology)
+       │
+       ▼
+   lineage.* (tracking)
+       │
+       ▼
+   clean.* (reuse existing clean table structures)
+       │
+       ▼
+   ontology.* → features.* → results.* (if ML)
+       │
+       ▼
+   contracts.* (retroactive, pg-data-stabilize methodology)
+   #+end_example
+
+** Migration Checklist
+
+   - [ ] *Inventory*: List all Parquet files, Pydantic models, Airflow DAGs
+   - [ ] *Schema extraction*: Convert Pydantic models to PostgreSQL DDL
+   - [ ] *Create raw tables*: Load original source files as all-text
+   - [ ] *Rebuild clean*: Reuse existing clean table structures
+         (the column types and names are already figured out)
+   - [ ] *Rebuild lineage*: Create tracking tables, backfill load log
+   - [ ] *Convert contracts*: Translate Pydantic validators to ~contracts.definitions~
+   - [ ] *Replace scheduler*: Migrate Airflow DAGs to pg_cron (if simple enough)
+   - [ ] *Archive Parquet*: Keep existing Parquet files as cold archive on NAS
+   - [ ] *Decommission*: Remove Python validation scripts, Airflow DAGs, Great Expectations
+
+** Converting Pydantic Models to Contracts
+
+   This is the most labor-intensive step but also the most mechanical.
+
+   #+begin_src python
+   # BEFORE: Pydantic model
+   class Container(BaseModel):
+       container_id: int
+       arrival_time: datetime
+       origin_port: str = Field(..., regex=r'^[A-Z]{5}$')
+       weight_kg: float = Field(..., ge=0, le=50000)
+       status: Literal['arrived', 'inspected', 'released', 'departed']
+   #+end_src
+
+   #+begin_src sql
+   -- AFTER: PostgreSQL contracts
+   select contracts.add_contract('clean.containers', 'container_id', 'not_null');
+   select contracts.add_contract('clean.containers', 'container_id', 'numeric');
+   select contracts.add_contract('clean.containers', 'arrival_time', 'not_null');
+   select contracts.add_contract('clean.containers', 'arrival_time', 'date_format');
+   select contracts.add_contract('clean.containers', 'origin_port', 'regex',
+       '{"pattern": "^[A-Z]{5}$"}');
+   select contracts.add_contract('clean.containers', 'weight_kg', 'range',
+       '{"min": 0, "max": 50000}');
+   select contracts.add_contract('clean.containers', 'status', 'allowed_values',
+       '{"values": ["arrived", "inspected", "released", "departed"]}');
+   #+end_src
+
+   The mapping is mechanical:
+   | Pydantic                        | PostgreSQL contract                        |
+   |---------------------------------+--------------------------------------------|
+   | Required field (no ~Optional~)  | ~not_null~                                 |
+   | ~int~ / ~float~ type            | ~numeric~                                  |
+   | ~datetime~ type                 | ~date_format~                              |
+   | ~Field(ge=X, le=Y)~            | ~range~ with ~{"min": X, "max": Y}~       |
+   | ~Field(regex=...)~             | ~regex~ with ~{"pattern": "..."}~          |
+   | ~Literal[...]~                  | ~allowed_values~ with ~{"values": [...]}~  |
+   | ~Field(min_length=X)~          | ~min_length~ with ~{"min": X}~             |
+   | Custom ~@validator~             | ~custom_sql~                               |
+
+** Converting Airflow DAGs to pg_cron
+
+   #+begin_src python
+   # BEFORE: Airflow DAG
+   @dag(schedule_interval='0 6 * * 1')
+   def weekly_pipeline():
+       validate = PythonOperator(task_id='validate', python_callable=run_pydantic)
+       load = PythonOperator(task_id='load', python_callable=load_parquet)
+       refresh = PostgresOperator(task_id='refresh', sql='REFRESH MATERIALIZED VIEW ...')
+       validate >> load >> refresh
+   #+end_src
+
+   #+begin_src sql
+   -- AFTER: pg_cron (if the DAG is linear)
+   create or replace function run_weekly_pipeline()
+   returns void language plpgsql as $$
+   begin
+       -- Step 1: validate (replaces Pydantic operator)
+       perform contracts.validate_and_promote(
+           'raw.containers_latest', 'clean.containers', true);
+
+       -- Step 2: load is now implicit (validate_and_promote does it)
+
+       -- Step 3: refresh
+       refresh materialized view concurrently features.container_features;
+   end;
+   $$;
+
+   select cron.schedule('weekly_pipeline', '0 6 * * 1',
+       $$select run_weekly_pipeline()$$);
+   #+end_src
+
+   Only do this if the DAG is linear. If it has fan-out, conditional branches,
+   or external API calls, keep Airflow.
+
+* Strategy D: Consolidate Multiple Small Projects
+
+** When to Use
+
+   Multiple small Parquet-based projects that share the same partner or domain.
+   Instead of N separate file-based pipelines, consolidate into one PostgreSQL
+   database with N schemas.
+
+** Approach
+
+   #+begin_src sql
+   -- One database, multiple project schemas
+   create schema if not exists project_ssamm;       -- SSA Marine Manzanillo
+   create schema if not exists project_ciit;         -- Corredor Interoceánico
+   create schema if not exists project_electoral;    -- DERFE analytics
+
+   -- Each project gets the standard raw/clean/lineage structure
+   -- but scoped under its schema prefix
+   create schema if not exists project_ssamm_raw;
+   create schema if not exists project_ssamm_clean;
+   create schema if not exists project_ssamm_lineage;
+   #+end_src
+
+   Or, if the projects share entity types (e.g., both SSAMM and CIIT deal
+   with containers), use a shared ontology with project-scoped features:
+
+   #+begin_src sql
+   -- Shared ontology
+   insert into ontology.entities (entity_type, source_id, attributes)
+   values ('container', 'MZLO-12345',
+       '{"project": "ssamm", "terminal": "manzanillo"}'::jsonb);
+
+   -- Project-scoped features
+   create schema if not exists features_ssamm;
+   create schema if not exists features_ciit;
+   #+end_src
+
+* What NOT to Do
+
+  - *Don't rewrite a working production pipeline* just because it uses Pydantic.
+    If it's stable and someone else is maintaining it, the migration cost isn't
+    worth it.
+
+  - *Don't migrate in the middle of a delivery*. Finish the current phase,
+    then migrate during a natural break between deliveries.
+
+  - *Don't delete Parquet files*. They're excellent cold archives. Move them to
+    NAS storage and keep them as backups.
+
+  - *Don't convert complex Airflow DAGs to pg_cron*. pg_cron is for linear
+    pipelines. If you have fan-out, retries with backoff, external APIs, or
+    conditional branching, Airflow is the right tool.
+
+  - *Don't migrate if the team is Python-centric and happy*. The PostgreSQL-first
+    approach assumes the primary operator is comfortable with SQL. If the team
+    thinks in pandas, forcing them to think in SQL creates friction that
+    outweighs the architectural benefits.
+
+* How to Trigger a Migration
+
+** In Claude Code
+
+   Just say it. The pg-data-discovery skill recognizes migration intent:
+
+   #+begin_example
+   > migrate this project to PostgreSQL-first
+   > switch to pg-first, drop the Pydantic approach
+   > convert this pipeline to PostgreSQL
+   > stop using Parquet, use PostgreSQL raw tables instead
+   #+end_example
+
+   The skill runs the full migration autonomously:
+   1. Scans for Pydantic models, extracts schema and validators
+   2. Scans for data files (Parquet, CSV, Excel, JSON)
+   3. Creates raw/clean/lineage schemas in PostgreSQL
+   4. Loads source data to ~raw.*~ as text
+   5. Profiles all columns
+   6. Archives old artifacts to ~archive/pre_migration/~ (*never deletes*)
+   7. Saves extracted contracts to ~docs/future_contracts.sql~
+   8. Rewrites the project CLAUDE.md
+   9. Reports remaining cleanup (files still importing old deps)
+
+   After migration, Claude Code follows the PostgreSQL-first methodology
+   for all subsequent work in the project.
+
+** What Gets Archived (Not Deleted)
+
+   #+begin_example
+   archive/pre_migration/
+   ├── models.py              ← Pydantic BaseModel definitions
+   ├── schemas.py             ← More Pydantic models
+   ├── validators.py          ← Custom validation logic
+   ├── data/
+   │   ├── entities.parquet   ← Parquet intermediate files
+   │   └── events.parquet
+   └── great_expectations/    ← GE config (if present)
+   #+end_example
+
+   Why archive instead of delete:
+   - Pydantic models document what was *learned* about the data schema
+   - Parquet files serve as a backup of the data at a point in time
+   - Custom validators may contain business logic worth preserving
+
+** What Gets Preserved As-Is
+
+   - Pydantic used for *API input validation* (not data pipeline) → keep it
+   - Python visualization code (matplotlib, plotly) → keep it
+   - ML model training scripts → keep, but refactor to read from PostgreSQL
+   - Test files → keep, update imports
+
+** What the New CLAUDE.md Looks Like
+
+   After migration, the project CLAUDE.md will contain:
+   - Migration note with date and archive reference
+   - Schema architecture (raw, clean, lineage, + ML schemas if applicable)
+   - Entity types and event types (filled in from the Pydantic models)
+   - Anti-patterns list (no geopandas, no pandas groupby, no varchar, etc.)
+   - Reference to ~docs/future_contracts.sql~ for eventual stabilization
+
+* Migration Effort Estimates
+
+  | Strategy | Effort    | Risk | Best For                              |
+  |----------+-----------+------+---------------------------------------|
+  | A        | 1-2 days  | Low  | Stable pipelines, need SQL access     |
+  | B        | 3-5 days  | Low  | Adding ML to existing project         |
+  | C        | 1-2 weeks | Med  | Active dev, approaching handoff       |
+  | D        | 2-3 days  | Low  | Consolidating scattered small projects|

@@ -1,0 +1,22 @@
+[
+  {"query": "Draw an architecture diagram for this microservices system showing the API gateway, auth service, and database", "should_trigger": true},
+  {"query": "I need a flow chart showing the data pipeline from CSV ingestion through PostgreSQL to model training", "should_trigger": true},
+  {"query": "Create an SVG diagram of the entity-event-label-cohort flow for this ML problem definition", "should_trigger": true},
+  {"query": "Visualize the state machine for the container inspection process with transitions between states", "should_trigger": true},
+  {"query": "Make a diagram showing how Triage components connect — timechop, collate, catwalk, results schema", "should_trigger": true},
+  {"query": "I need a visual for the README showing the system architecture in dark mode", "should_trigger": true},
+  {"query": "Create a dark-mode diagram of the CI/CD deployment pipeline for my presentation slides", "should_trigger": true},
+  {"query": "Draw a radial diagram showing the dependencies between these 6 microservices", "should_trigger": true},
+  {"query": "Generate a comparison diagram showing Triage path vs custom pipeline path side by side", "should_trigger": true},
+  {"query": "I want an SVG showing the temporal cross-validation splits visually — train/test windows over time", "should_trigger": true},
+  {"query": "Create a matplotlib chart showing precision-recall curves for the three models", "should_trigger": false},
+  {"query": "Generate a PDF report with executive summary, tables, and recommendation charts", "should_trigger": false},
+  {"query": "Write Python code to parse and transform SVG files programmatically", "should_trigger": false},
+  {"query": "Create beamer slides for next week's presentation on the optimization results", "should_trigger": false},
+  {"query": "Plot the feature importance from the random forest model as a horizontal bar chart", "should_trigger": false},
+  {"query": "Create an HTML dashboard with interactive charts using Plotly", "should_trigger": false},
+  {"query": "Generate a UML class diagram using PlantUML for the data model", "should_trigger": false},
+  {"query": "Render the database schema as an ER diagram using mermaid syntax", "should_trigger": false},
+  {"query": "Create an org-mode notebook with embedded matplotlib visualizations", "should_trigger": false},
+  {"query": "Make a PowerPoint presentation with graphs showing quarterly results", "should_trigger": false}
+]

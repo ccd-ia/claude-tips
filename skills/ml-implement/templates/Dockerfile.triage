@@ -1,0 +1,50 @@
+# Triage Docker image — built from python-slim + uv
+# There is no official Triage Docker image; we build our own.
+#
+# Build: docker build -f Dockerfile.triage -t triage:local .
+# Run:   docker run --rm -v ./experiment_config.yaml:/app/experiment_config.yaml \
+#          -e DATABASE_URL=postgresql://... triage:local \
+#          triage experiment /app/experiment_config.yaml
+
+FROM python:3.10-slim AS base
+
+# System dependencies for psycopg2, scipy, sklearn
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    libgeos-dev \
+    libproj-dev \
+    gdal-bin \
+    libgdal-dev \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Create venv and install triage + dependencies
+RUN uv venv /app/.venv
+ENV VIRTUAL_ENV=/app/.venv
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Pin triage version for reproducibility
+# Update this version as needed
+ARG TRIAGE_VERSION=5.3.0
+RUN uv pip install \
+    "triage==${TRIAGE_VERSION}" \
+    psycopg2-binary \
+    sqlalchemy \
+    pandas \
+    numpy \
+    scikit-learn \
+    xgboost \
+    lightgbm \
+    aequitas
+
+# Verify installation
+RUN python -c "import triage; print(f'Triage {triage.__version__} installed')"
+
+ENTRYPOINT ["triage"]
+CMD ["--help"]

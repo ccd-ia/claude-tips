@@ -1,0 +1,199 @@
+#+TITLE: [Project Title]
+#+AUTHOR: nanounanue
+#+DATE: [%Y-%m-%d %a]
+#+PROPERTY: header-args:python :session *py-PROJECT* :results output :exports both :eval no-export
+#+STARTUP: fold indent
+#+OPTIONS: toc:2 num:t ^:{}
+
+# Export settings (uncomment as needed)
+# LaTeX:
+# #+LATEX_CLASS: article
+# #+LATEX_HEADER: \usepackage{amsmath,amssymb,mathtools}
+
+# Reveal.js:
+# #+REVEAL_ROOT: https://cdn.jsdelivr.net/npm/reveal.js
+# #+REVEAL_THEME: simple
+
+* Preamble                                                         :noexport:
+
+#+NAME: imports
+#+BEGIN_SRC python :results silent
+from __future__ import annotations
+from dataclasses import dataclass
+from typing import Any
+import numpy as np
+import pandas as pd
+#+END_SRC
+
+#+NAME: config
+#+BEGIN_SRC python :results silent
+# Project configuration
+PROJECT_ROOT = "."
+DATA_DIR = f"{PROJECT_ROOT}/data"
+OUTPUT_DIR = f"{PROJECT_ROOT}/output"
+#+END_SRC
+
+* Introduction
+
+** Problem Context
+[Describe the operational/policy context]
+
+** Motivation
+[Why this matters—connect to broader infrastructure/planning goals]
+
+** Scope
+[What's included/excluded from this analysis]
+
+* Mathematical Formulation
+
+** Sets and Indices
+
+Let:
+\begin{align*}
+\mathcal{N} &= \text{set of nodes}, |\mathcal{N}| = n \\
+\mathcal{A} &= \text{set of arcs}, |\mathcal{A}| = m \\
+\mathcal{T} &= \{1, \ldots, T\} \text{ time periods}
+\end{align*}
+
+** Parameters
+
+| Parameter | Domain | Description | Units |
+|-----------+--------+-------------+-------|
+| $c_{ij}$  | ℝ⁺    | Cost on arc (i,j) | $/unit |
+| $u_{ij}$  | ℝ⁺    | Capacity of arc (i,j) | units/period |
+| $b_i$     | ℝ     | Net supply at node i | units |
+
+** Decision Variables
+
+| Variable | Domain | Description |
+|----------+--------+-------------|
+| $x_{ij}$ | ℝ⁺    | Flow on arc (i,j) |
+
+** Objective Function
+
+\begin{equation}
+\min_{x} \sum_{(i,j) \in \mathcal{A}} c_{ij} x_{ij}
+\end{equation}
+
+*Political note*: [Explicitly state what this objective prioritizes and what alternatives exist]
+
+** Constraints
+
+*** Flow Conservation (Physical)
+\begin{equation}
+\sum_{j:(i,j)\in\mathcal{A}} x_{ij} - \sum_{j:(j,i)\in\mathcal{A}} x_{ji} = b_i \quad \forall i \in \mathcal{N}
+\end{equation}
+
+*** Capacity (Infrastructure)
+\begin{equation}
+x_{ij} \leq u_{ij} \quad \forall (i,j) \in \mathcal{A}
+\end{equation}
+
+*** Policy Constraints
+[Document any constraints that encode policy choices]
+
+** Model Classification
+- *Type*: LP / MILP / NLP
+- *Variables*: [count]
+- *Constraints*: [count]
+- *Expected complexity*: [polynomial / NP-hard / tractable at scale?]
+
+* Implementation
+
+** Setup
+#+BEGIN_SRC python :noweb yes :results silent
+<<imports>>
+<<config>>
+#+END_SRC
+
+** Data
+#+NAME: load-data
+#+BEGIN_SRC python
+# Load and preprocess data
+# df = pd.read_csv(f"{DATA_DIR}/input.csv")
+pass
+#+END_SRC
+
+** Model Definition
+#+NAME: model-definition
+#+BEGIN_SRC python :noweb yes
+<<load-data>>
+
+# Model implementation
+# from highspy import Highs
+# model = Highs()
+pass
+#+END_SRC
+
+** Solution
+#+NAME: solve-model
+#+BEGIN_SRC python :noweb yes
+<<model-definition>>
+
+# Solve
+# status = model.run()
+pass
+#+END_SRC
+
+* Results
+
+** Computational Performance
+#+BEGIN_SRC python
+# Report solve time, iterations, gap
+pass
+#+END_SRC
+
+** Solution Summary
+#+BEGIN_SRC python :results table :colnames yes
+# Return summary DataFrame
+# return df.to_records(index=False).tolist()
+pass
+#+END_SRC
+
+** Visualization
+#+BEGIN_SRC python :results file :file images/results.png
+# import matplotlib.pyplot as plt
+# plt.figure(figsize=(10, 6))
+# # ... plotting code
+# plt.savefig('images/results.png', dpi=150, bbox_inches='tight')
+# return 'images/results.png'
+pass
+#+END_SRC
+
+* Discussion
+
+** Key Findings
+[Main results and their implications]
+
+** Limitations
+[Model assumptions, data quality, computational constraints]
+
+** Policy Implications
+[What this means for decision-makers—connect back to "objective functions encode political choices"]
+
+** Future Work
+[Extensions, refinements, open questions]
+
+* Appendix                                                         :noexport:
+
+** Full Code (Tangled)
+#+BEGIN_SRC python :tangle src/main.py :noweb yes
+#!/usr/bin/env python
+"""
+[Project description]
+Generated from: [this-file.org]
+"""
+<<imports>>
+<<config>>
+<<load-data>>
+<<model-definition>>
+<<solve-model>>
+
+if __name__ == "__main__":
+    main()
+#+END_SRC
+
+** Local Variables                                                 :noexport:
+# Local Variables:
+# org-confirm-babel-evaluate: nil
+# End:

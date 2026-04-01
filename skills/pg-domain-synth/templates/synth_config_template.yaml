@@ -1,0 +1,208 @@
+# ============================================================
+# Synthetic Data Generation Configuration
+# ============================================================
+# This file configures how synthetic data is generated from the
+# domain model. Edit to match your domain's dynamics.
+#
+# The five dynamics layers map to config sections:
+#   State transitions → transitions
+#   Expected distributions → duration_params in transitions
+#   Temporal patterns → temporal_patterns
+#   Causal mechanisms → causal_rules
+#   Mathematical formulation → informs entity attributes and probabilities
+# ============================================================
+
+seed: 42
+horizon_days: 730           # 2 years of simulated data
+start_date: "2022-01-01"
+
+# ============================================================
+# Entities
+# ============================================================
+
+entities:
+  - type: container
+    id_generator: container    # uses ISO 6346 format
+    arrival_event: arrival
+    departure_event: gate_out
+    attributes:
+      origin_port:
+        choices: [CNSHA, CNNGB, CNYTN, KRPUS, JPYOK, SGSIN, USLAX]
+        weights: [30, 20, 15, 10, 8, 10, 7]    # % of traffic by origin
+      commodity_code:
+        choices: [electronics, textiles, machinery, food, chemicals, auto_parts]
+        weights: [25, 20, 15, 15, 15, 10]
+      container_type:
+        choices: [20ft, 40ft, 40ft_HC, reefer]
+        weights: [30, 40, 20, 10]
+      weight_kg:
+        distribution: lognormal
+        params: {mu: 15000, sigma: 0.4}
+
+# ============================================================
+# Arrival Process
+# ============================================================
+
+arrival_process:
+  rate_per_day: 10         # average entities entering per day
+  distribution: poisson    # inter-arrival follows Poisson process
+
+# ============================================================
+# State Transitions
+# ============================================================
+# Each transition: from → to, triggered by event_type.
+# duration_distribution + duration_params: how long to wait.
+# probability: branching probability (transitions from same state sum to 1).
+# reporting_delay_hours: knowledge_date = occurred_at + delay.
+
+transitions:
+  # Arrival at berth
+  - from: initial
+    to: at_berth
+    event_type: berthing
+    duration_distribution: lognormal
+    duration_params: {mu: 0.5, sigma: 0.3}     # ~0.5 days to berth
+    probability: 1.0
+    reporting_delay_hours: 1
+
+  # Discharge from vessel to yard
+  - from: at_berth
+    to: on_yard
+    event_type: discharge
+    duration_distribution: lognormal
+    duration_params: {mu: 0.2, sigma: 0.2}     # ~0.2 days
+    probability: 1.0
+    reporting_delay_hours: 0.5
+
+  # Path 1: inspection (20% of containers)
+  - from: on_yard
+    to: in_inspection
+    event_type: inspection_start
+    duration_distribution: lognormal
+    duration_params: {mu: 1.0, sigma: 0.5}     # ~1 day wait for inspection
+    probability: 0.20
+    reporting_delay_hours: 4
+    attributes_generator: inspection
+
+  # Path 2: direct to gate (80% of containers)
+  - from: on_yard
+    to: awaiting_pickup
+    event_type: pickup_scheduled
+    duration_distribution: lognormal
+    duration_params: {mu: 3.0, sigma: 0.6}     # ~3 days dwell
+    probability: 0.80
+    reporting_delay_hours: 1
+
+  # Inspection → back to yard
+  - from: in_inspection
+    to: awaiting_pickup
+    event_type: inspection_complete
+    duration_distribution: lognormal
+    duration_params: {mu: 0.5, sigma: 0.8}     # inspection duration
+    probability: 0.85                           # 85% pass
+    reporting_delay_hours: 24                   # results take a day
+
+  # Inspection → held
+  - from: in_inspection
+    to: held
+    event_type: customs_hold
+    duration_distribution: lognormal
+    duration_params: {mu: 0.5, sigma: 0.8}
+    probability: 0.15                           # 15% fail
+    reporting_delay_hours: 24
+
+  # Held → released
+  - from: held
+    to: awaiting_pickup
+    event_type: release
+    duration_distribution: lognormal
+    duration_params: {mu: 5.0, sigma: 0.7}     # ~5 days hold
+    probability: 1.0
+    reporting_delay_hours: 4
+
+  # Pickup → gate out
+  - from: awaiting_pickup
+    to: departed
+    event_type: gate_out
+    duration_distribution: lognormal
+    duration_params: {mu: 1.0, sigma: 0.5}     # ~1 day to pickup
+    probability: 1.0
+    reporting_delay_hours: 0.5
+    attributes_generator: gate
+
+# ============================================================
+# Temporal Patterns
+# ============================================================
+
+temporal_patterns:
+  - name: weekly_cycle
+    period: weekly
+    modulation:
+      monday: 1.1
+      tuesday: 1.2
+      wednesday: 1.2
+      thursday: 1.1
+      friday: 1.0
+      saturday: 0.6
+      sunday: 0.3
+
+  - name: seasonal
+    period: monthly
+    modulation:
+      jan: 0.7        # post-holiday lull
+      feb: 0.8        # pre-Lunar New Year rush ending
+      mar: 1.1
+      apr: 1.0
+      may: 1.0
+      jun: 1.1
+      jul: 1.1
+      aug: 1.2        # peak season
+      sep: 1.2
+      oct: 1.3        # pre-holiday peak
+      nov: 1.1
+      dec: 0.8        # holiday slowdown
+
+# ============================================================
+# Causal Mechanisms
+# ============================================================
+# These create correlations in the synthetic data that mirror
+# real causal processes.
+
+causal_rules:
+  # More containers in yard → longer dwell times
+  - cause: active_container
+    effect: pickup_scheduled_duration
+    relationship: linear
+    coefficient: 0.001     # each extra container adds 0.1% to dwell
+
+  # More containers in yard → longer inspection wait
+  - cause: active_container
+    effect: inspection_start_duration
+    relationship: threshold
+    coefficient: 0.5       # 50% longer when above threshold
+    threshold: 3000        # yard capacity threshold
+
+# ============================================================
+# What-If Scenarios
+# ============================================================
+# Named parameter overrides for scenario analysis.
+
+scenarios:
+  baseline: {}
+
+  high_demand:
+    arrival_rate_multiplier: 1.3     # 30% more arrivals
+    # Expect: higher congestion, longer dwell times (via causal rules)
+
+  security_surge:
+    inspection_rate_multiplier: 2.0  # double inspections
+    # Expect: more containers held, longer average dwell
+
+  disruption:
+    arrival_rate_multiplier: 0.5     # 50% fewer arrivals
+    # Expect: lower congestion, shorter dwell times
+
+  port_expansion:
+    arrival_rate_multiplier: 1.5
+    # Override causal threshold (more capacity)
+    # causal_rules[1].threshold: 5000

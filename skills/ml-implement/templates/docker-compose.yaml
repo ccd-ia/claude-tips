@@ -1,0 +1,59 @@
+# Docker Compose for ML Pipeline
+# Works for both Triage (Path A) and custom pipeline (Path B)
+#
+# Usage:
+#   docker compose up -d db          # Start database
+#   docker compose --profile triage run --rm triage triage experiment /experiment_config.yaml
+#   docker compose --profile custom run --rm pipeline python -m src.train --config /app/experiment_config.yaml
+
+services:
+  # -- PostgreSQL with PostGIS --
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: ${PROJECT_DB:-project}
+      POSTGRES_USER: ${PROJECT_USER:-user}
+      POSTGRES_PASSWORD: ${PROJECT_PASSWORD:-pass}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PROJECT_USER:-user} -d ${PROJECT_DB:-project}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # -- Path A: Triage (custom image, no official Docker image exists) --
+  triage:
+    build:
+      context: .
+      dockerfile: Dockerfile.triage
+    profiles: ["triage"]
+    volumes:
+      - ./experiment_config.yaml:/app/experiment_config.yaml:ro
+      - ./sql:/app/sql:ro
+      - ./data:/app/data
+    environment:
+      DATABASE_URL: "postgresql://${PROJECT_USER:-user}:${PROJECT_PASSWORD:-pass}@db:5432/${PROJECT_DB:-project}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # -- Path B: Custom pipeline --
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile.pipeline
+    profiles: ["custom"]
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      DATABASE_URL: "postgresql://${PROJECT_USER:-user}:${PROJECT_PASSWORD:-pass}@db:5432/${PROJECT_DB:-project}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
