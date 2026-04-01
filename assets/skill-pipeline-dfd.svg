@@ -1,0 +1,368 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1650">
+  <defs>
+    <filter id="dropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="2" dy="3" stdDeviation="4" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowSubtle" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="gradBluePurple" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58a6ff"/><stop offset="100%" stop-color="#bc8cff"/>
+    </linearGradient>
+    <linearGradient id="gradGreenCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3fb950"/><stop offset="100%" stop-color="#79c0ff"/>
+    </linearGradient>
+    <linearGradient id="gradAmberRed" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d29922"/><stop offset="100%" stop-color="#f85149"/>
+    </linearGradient>
+    <marker id="arrowBlue" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#58a6ff"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#3fb950"/>
+    </marker>
+    <marker id="arrowPurple" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#bc8cff"/>
+    </marker>
+    <marker id="arrowCyan" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#79c0ff"/>
+    </marker>
+    <marker id="arrowAmber" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#d29922"/>
+    </marker>
+    <marker id="arrowRed" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto" markerUnits="strokeWidth">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f85149"/>
+    </marker>
+  </defs>
+
+  <style>
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 0.4; }
+      50%      { opacity: 0.8; }
+    }
+    .fade1 { animation: fadeIn 0.6s ease-out 0.1s both; }
+    .fade2 { animation: fadeIn 0.6s ease-out 0.3s both; }
+    .fade3 { animation: fadeIn 0.6s ease-out 0.5s both; }
+    .fade4 { animation: fadeIn 0.6s ease-out 0.7s both; }
+    .fade5 { animation: fadeIn 0.6s ease-out 0.9s both; }
+    .pulse-anim { animation: pulse 2.5s ease-in-out infinite; }
+    text { font-family: system-ui, -apple-system, sans-serif; }
+  </style>
+
+  <!-- Background -->
+  <rect width="1400" height="1650" fill="#0d1117" rx="0"/>
+
+  <!-- ========== TITLE ========== -->
+  <g class="fade1">
+    <text x="700" y="45" fill="#58a6ff" font-size="22" font-weight="700" text-anchor="middle">Pipeline Skills — Data Flow Diagram</text>
+    <text x="700" y="70" fill="#8b949e" font-size="13" text-anchor="middle">pg-* / ml-* / or-* skill ecosystem — schemas, tables, and data flow</text>
+  </g>
+
+  <!-- ========== EXTERNAL DATA SOURCE ========== -->
+  <g class="fade1" filter="url(#dropShadow)">
+    <rect x="540" y="95" width="320" height="55" rx="12" fill="#0d1117" stroke="#d29922" stroke-width="2"/>
+    <text x="700" y="120" fill="#d29922" font-size="15" font-weight="600" text-anchor="middle">Partner / Client Data</text>
+    <text x="700" y="138" fill="#8b949e" font-size="11" text-anchor="middle">.csv, .xlsx, .parquet, API feeds</text>
+  </g>
+
+  <!-- Arrow: Partner Data → pg-data-discovery -->
+  <line x1="700" y1="150" x2="700" y2="185" stroke="#d29922" stroke-width="2" marker-end="url(#arrowAmber)" filter="url(#glowSubtle)" class="fade1"/>
+
+  <!-- ========== TRACK A: DOMAIN MODELING (left column) ========== -->
+  <g class="fade1">
+    <text x="155" y="110" fill="#8b949e" font-size="13" font-weight="600" letter-spacing="1.5" text-anchor="middle">TRACK A: DOMAIN</text>
+  </g>
+
+  <!-- pg-domain-model -->
+  <g class="fade2" filter="url(#dropShadow)">
+    <rect x="40" y="130" width="230" height="90" rx="12" fill="#0d1117" stroke="#58a6ff" stroke-width="2"/>
+    <text x="155" y="158" fill="#58a6ff" font-size="14" font-weight="600" text-anchor="middle">pg-domain-model</text>
+    <text x="155" y="178" fill="#8b949e" font-size="11" text-anchor="middle">domain_model.org</text>
+    <text x="155" y="193" fill="#8b949e" font-size="10" text-anchor="middle">Entities, events, states, dynamics</text>
+    <text x="155" y="208" fill="#8b949e" font-size="10" text-anchor="middle">(pre-data — no schemas yet)</text>
+  </g>
+
+  <!-- Arrow: pg-domain-model → pg-domain-synth -->
+  <line x1="155" y1="220" x2="155" y2="255" stroke="#58a6ff" stroke-width="2" marker-end="url(#arrowBlue)" filter="url(#glowSubtle)" class="fade2"/>
+
+  <!-- pg-domain-synth -->
+  <g class="fade3" filter="url(#dropShadow)">
+    <rect x="40" y="260" width="230" height="90" rx="12" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <text x="155" y="288" fill="#79c0ff" font-size="14" font-weight="600" text-anchor="middle">pg-domain-synth</text>
+    <rect x="60" y="298" width="190" height="40" rx="6" fill="#161b22" stroke="#79c0ff" stroke-width="1" opacity="0.6"/>
+    <text x="155" y="315" fill="#79c0ff" font-size="11" font-weight="500" text-anchor="middle">synthetic_data.*</text>
+    <text x="155" y="330" fill="#8b949e" font-size="10" text-anchor="middle">Demo tables from domain model</text>
+  </g>
+
+  <!-- Dashed arrow: pg-domain-synth → pg-data-discovery (feeds pattern) -->
+  <path d="M 270 310 C 380 310 420 240 540 240" fill="none" stroke="#79c0ff" stroke-width="1.5" stroke-dasharray="6 3" marker-end="url(#arrowCyan)" class="fade3"/>
+  <text x="400" y="265" fill="#79c0ff" font-size="10" font-style="italic" text-anchor="middle">pattern feeds</text>
+
+  <!-- ========== TRACK B: DATA PIPELINE (center column) ========== -->
+  <g class="fade1">
+    <text x="700" y="185" fill="#8b949e" font-size="13" font-weight="600" letter-spacing="1.5" text-anchor="middle">TRACK B: DATA PIPELINE</text>
+  </g>
+
+  <!-- pg-data-discovery -->
+  <g class="fade2" filter="url(#dropShadow)">
+    <rect x="500" y="195" width="400" height="175" rx="12" fill="#0d1117" stroke="#58a6ff" stroke-width="2"/>
+    <text x="700" y="220" fill="#58a6ff" font-size="15" font-weight="700" text-anchor="middle">pg-data-discovery</text>
+
+    <!-- raw schema -->
+    <rect x="520" y="235" width="170" height="55" rx="6" fill="#161b22" stroke="#d29922" stroke-width="1.5"/>
+    <text x="605" y="255" fill="#d29922" font-size="12" font-weight="600" text-anchor="middle">raw.*</text>
+    <text x="605" y="270" fill="#8b949e" font-size="10" text-anchor="middle">All text columns</text>
+    <text x="605" y="282" fill="#8b949e" font-size="10" text-anchor="middle">Partner data as-is</text>
+
+    <!-- clean schema -->
+    <rect x="710" y="235" width="170" height="55" rx="6" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="795" y="255" fill="#3fb950" font-size="12" font-weight="600" text-anchor="middle">clean.*</text>
+    <text x="795" y="270" fill="#8b949e" font-size="10" text-anchor="middle">Validated, typed</text>
+    <text x="795" y="282" fill="#8b949e" font-size="10" text-anchor="middle">Active working tables</text>
+
+    <!-- lineage schema -->
+    <rect x="520" y="300" width="170" height="45" rx="6" fill="#161b22" stroke="#8b949e" stroke-width="1"/>
+    <text x="605" y="320" fill="#8b949e" font-size="12" font-weight="500" text-anchor="middle">lineage.*</text>
+    <text x="605" y="335" fill="#8b949e" font-size="10" text-anchor="middle">load_log, transform_log</text>
+
+    <!-- ontology schema (initial) -->
+    <rect x="710" y="300" width="170" height="45" rx="6" fill="#161b22" stroke="#bc8cff" stroke-width="1.5"/>
+    <text x="795" y="320" fill="#bc8cff" font-size="12" font-weight="500" text-anchor="middle">ontology.*</text>
+    <text x="795" y="335" fill="#8b949e" font-size="10" text-anchor="middle">entities, events (scaffold)</text>
+
+    <!-- Internal arrow: raw → clean -->
+    <line x1="690" y1="262" x2="705" y2="262" stroke="#d29922" stroke-width="1.5" marker-end="url(#arrowAmber)"/>
+  </g>
+
+  <!-- Arrow: pg-data-discovery → pg-data-stabilize -->
+  <line x1="700" y1="370" x2="700" y2="410" stroke="#58a6ff" stroke-width="2" marker-end="url(#arrowBlue)" filter="url(#glowSubtle)" class="fade3"/>
+
+  <!-- pg-data-stabilize -->
+  <g class="fade3" filter="url(#dropShadow)">
+    <rect x="540" y="415" width="320" height="100" rx="12" fill="#0d1117" stroke="#3fb950" stroke-width="2"/>
+    <text x="700" y="440" fill="#3fb950" font-size="14" font-weight="600" text-anchor="middle">pg-data-stabilize</text>
+
+    <!-- contracts schema -->
+    <rect x="560" y="450" width="280" height="50" rx="6" fill="#161b22" stroke="#3fb950" stroke-width="1"/>
+    <text x="700" y="470" fill="#3fb950" font-size="12" font-weight="500" text-anchor="middle">contracts.*</text>
+    <text x="700" y="485" fill="#8b949e" font-size="10" text-anchor="middle">definitions, violations, validate_*() routines</text>
+    <text x="700" y="497" fill="#8b949e" font-size="10" text-anchor="middle">Production hardening, recurring deliveries</text>
+  </g>
+
+  <!-- ========== TRACK D: OPTIMIZATION (right column) ========== -->
+  <g class="fade1">
+    <text x="1220" y="110" fill="#8b949e" font-size="13" font-weight="600" letter-spacing="1.5" text-anchor="middle">TRACK D: OPTIMIZATION</text>
+  </g>
+
+  <!-- or-formalization -->
+  <g class="fade2" filter="url(#dropShadow)">
+    <rect x="1100" y="130" width="240" height="80" rx="12" fill="#0d1117" stroke="#f85149" stroke-width="2"/>
+    <text x="1220" y="158" fill="#f85149" font-size="14" font-weight="600" text-anchor="middle">or-formalization</text>
+    <text x="1220" y="178" fill="#8b949e" font-size="11" text-anchor="middle">optimization_model.org</text>
+    <text x="1220" y="193" fill="#8b949e" font-size="10" text-anchor="middle">Sets, params, objective, constraints</text>
+  </g>
+
+  <!-- Arrow: or-formalization → or-implement -->
+  <line x1="1220" y1="210" x2="1220" y2="250" stroke="#f85149" stroke-width="2" marker-end="url(#arrowRed)" filter="url(#glowSubtle)" class="fade3"/>
+
+  <!-- or-implement -->
+  <g class="fade3" filter="url(#dropShadow)">
+    <rect x="1100" y="255" width="240" height="95" rx="12" fill="#0d1117" stroke="#f85149" stroke-width="2"/>
+    <text x="1220" y="283" fill="#f85149" font-size="14" font-weight="600" text-anchor="middle">or-implement</text>
+    <text x="1220" y="303" fill="#8b949e" font-size="11" text-anchor="middle">src/model.py + src/solve.py</text>
+    <text x="1220" y="318" fill="#8b949e" font-size="10" text-anchor="middle">HiGHS / Pyomo solver</text>
+    <text x="1220" y="333" fill="#8b949e" font-size="10" text-anchor="middle">(reads from clean.* or features.*)</text>
+  </g>
+
+  <!-- Dashed arrow: clean → or-implement -->
+  <path d="M 900 280 C 1000 280 1050 300 1095 300" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-dasharray="6 3" marker-end="url(#arrowGreen)" class="fade3"/>
+  <text x="990" y="270" fill="#8b949e" font-size="10" font-style="italic" text-anchor="middle">data input</text>
+
+  <!-- ========== TRACK C: ML PIPELINE (center, below data) ========== -->
+  <g class="fade3">
+    <text x="700" y="560" fill="#8b949e" font-size="13" font-weight="600" letter-spacing="1.5" text-anchor="middle">TRACK C: ML PIPELINE</text>
+  </g>
+
+  <!-- Arrow: pg-data-stabilize → ML pipeline -->
+  <line x1="700" y1="515" x2="700" y2="570" stroke="#3fb950" stroke-width="2" marker-end="url(#arrowGreen)" filter="url(#glowSubtle)" class="fade3"/>
+
+  <!-- ml-formalization -->
+  <g class="fade3" filter="url(#dropShadow)">
+    <rect x="40" y="580" width="280" height="85" rx="12" fill="#0d1117" stroke="#bc8cff" stroke-width="2"/>
+    <text x="180" y="608" fill="#bc8cff" font-size="14" font-weight="600" text-anchor="middle">ml-formalization</text>
+    <text x="180" y="628" fill="#8b949e" font-size="11" text-anchor="middle">problem_formalization.org</text>
+    <text x="180" y="643" fill="#8b949e" font-size="10" text-anchor="middle">Entity, event, label, cohort, temporal CV</text>
+    <text x="180" y="655" fill="#8b949e" font-size="10" text-anchor="middle">(document only — no schemas)</text>
+  </g>
+
+  <!-- Arrow: ml-formalization → pg-ml-pipeline -->
+  <line x1="320" y1="622" x2="430" y2="622" stroke="#bc8cff" stroke-width="2" marker-end="url(#arrowPurple)" filter="url(#glowSubtle)" class="fade3"/>
+
+  <!-- pg-ml-pipeline -->
+  <g class="fade4" filter="url(#dropShadow)">
+    <rect x="435" y="575" width="530" height="210" rx="12" fill="#0d1117" stroke="url(#gradBluePurple)" stroke-width="2"/>
+    <text x="700" y="600" fill="#bc8cff" font-size="15" font-weight="700" text-anchor="middle">pg-ml-pipeline</text>
+
+    <!-- ontology schema (enriched) -->
+    <rect x="455" y="612" width="240" height="70" rx="6" fill="#161b22" stroke="#bc8cff" stroke-width="1.5"/>
+    <text x="575" y="632" fill="#bc8cff" font-size="12" font-weight="600" text-anchor="middle">ontology.* (enriched)</text>
+    <text x="575" y="647" fill="#8b949e" font-size="10" text-anchor="middle">entities, events</text>
+    <text x="575" y="660" fill="#8b949e" font-size="10" text-anchor="middle">entity_attribute_history</text>
+    <text x="575" y="673" fill="#8b949e" font-size="10" text-anchor="middle">entity_state_history (mat. views)</text>
+
+    <!-- ml schema -->
+    <rect x="715" y="612" width="230" height="70" rx="6" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+    <text x="830" y="632" fill="#58a6ff" font-size="12" font-weight="600" text-anchor="middle">ml.*</text>
+    <text x="830" y="647" fill="#8b949e" font-size="10" text-anchor="middle">cohort, labels, temporal_splits</text>
+    <text x="830" y="660" fill="#8b949e" font-size="10" text-anchor="middle">feature_registry, feature_matrix</text>
+    <text x="830" y="673" fill="#8b949e" font-size="10" text-anchor="middle">label_definitions, collate</text>
+
+    <!-- features schema -->
+    <rect x="455" y="695" width="240" height="45" rx="6" fill="#161b22" stroke="#79c0ff" stroke-width="1"/>
+    <text x="575" y="715" fill="#79c0ff" font-size="12" font-weight="500" text-anchor="middle">features.*</text>
+    <text x="575" y="730" fill="#8b949e" font-size="10" text-anchor="middle">Feature groups by type (temporal)</text>
+
+    <!-- Internal arrows -->
+    <line x1="695" y1="650" x2="710" y2="650" stroke="#bc8cff" stroke-width="1.5" marker-end="url(#arrowPurple)"/>
+    <line x1="575" y1="682" x2="575" y2="690" stroke="#79c0ff" stroke-width="1.5" marker-end="url(#arrowCyan)"/>
+
+    <!-- experiment_config.yaml -->
+    <rect x="715" y="695" width="230" height="45" rx="6" fill="#161b22" stroke="#d29922" stroke-width="1"/>
+    <text x="830" y="715" fill="#d29922" font-size="12" font-weight="500" text-anchor="middle">experiment_config.yaml</text>
+    <text x="830" y="730" fill="#8b949e" font-size="10" text-anchor="middle">Triage experiment definition</text>
+  </g>
+
+  <!-- Arrow: pg-ml-pipeline → ml-implement -->
+  <line x1="700" y1="785" x2="700" y2="830" stroke="#bc8cff" stroke-width="2" marker-end="url(#arrowPurple)" filter="url(#glowSubtle)" class="fade4"/>
+
+  <!-- ml-implement -->
+  <g class="fade4" filter="url(#dropShadow)">
+    <rect x="400" y="835" width="600" height="225" rx="12" fill="#0d1117" stroke="#bc8cff" stroke-width="2"/>
+    <text x="700" y="860" fill="#bc8cff" font-size="15" font-weight="700" text-anchor="middle">ml-implement</text>
+    <text x="700" y="878" fill="#8b949e" font-size="11" text-anchor="middle">Dockerfile.triage / custom sklearn pipeline</text>
+
+    <!-- Triage path (left) -->
+    <rect x="420" y="890" width="270" height="155" rx="8" fill="#161b22" stroke="#d29922" stroke-width="1.5"/>
+    <text x="555" y="912" fill="#d29922" font-size="13" font-weight="600" text-anchor="middle">Triage Path</text>
+
+    <rect x="435" y="920" width="240" height="35" rx="4" fill="#1c2128" stroke="#d29922" stroke-width="1"/>
+    <text x="555" y="942" fill="#d29922" font-size="11" font-weight="500" text-anchor="middle">triage_metadata.*</text>
+
+    <rect x="435" y="960" width="240" height="35" rx="4" fill="#1c2128" stroke="#d29922" stroke-width="1"/>
+    <text x="555" y="982" fill="#d29922" font-size="11" font-weight="500" text-anchor="middle">test_results.*</text>
+
+    <rect x="435" y="1000" width="240" height="35" rx="4" fill="#1c2128" stroke="#d29922" stroke-width="1"/>
+    <text x="555" y="1022" fill="#d29922" font-size="11" font-weight="500" text-anchor="middle">train_results.*</text>
+
+    <!-- Custom path (right) -->
+    <rect x="710" y="890" width="270" height="155" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+    <text x="845" y="912" fill="#3fb950" font-size="13" font-weight="600" text-anchor="middle">Custom Path</text>
+
+    <rect x="725" y="920" width="240" height="35" rx="4" fill="#1c2128" stroke="#3fb950" stroke-width="1"/>
+    <text x="845" y="942" fill="#3fb950" font-size="11" font-weight="500" text-anchor="middle">results.model_registry</text>
+
+    <rect x="725" y="960" width="240" height="35" rx="4" fill="#1c2128" stroke="#3fb950" stroke-width="1"/>
+    <text x="845" y="982" fill="#3fb950" font-size="11" font-weight="500" text-anchor="middle">results.predictions</text>
+
+    <rect x="725" y="1000" width="240" height="35" rx="4" fill="#1c2128" stroke="#3fb950" stroke-width="1"/>
+    <text x="845" y="1022" fill="#3fb950" font-size="11" font-weight="500" text-anchor="middle">results.evaluations</text>
+  </g>
+
+  <!-- Arrow: ml-implement → ml-evaluate -->
+  <line x1="700" y1="1060" x2="700" y2="1100" stroke="#bc8cff" stroke-width="2" marker-end="url(#arrowPurple)" filter="url(#glowSubtle)" class="fade4"/>
+
+  <!-- ml-evaluate -->
+  <g class="fade5" filter="url(#dropShadow)">
+    <rect x="435" y="1105" width="530" height="105" rx="12" fill="#0d1117" stroke="url(#gradGreenCyan)" stroke-width="2"/>
+    <text x="700" y="1130" fill="#3fb950" font-size="14" font-weight="600" text-anchor="middle">ml-evaluate</text>
+    <text x="700" y="1148" fill="#8b949e" font-size="11" text-anchor="middle">evaluation_report.org — Audition, Rayid curves, bias audit (Aequitas)</text>
+
+    <rect x="455" y="1155" width="230" height="40" rx="6" fill="#161b22" stroke="#3fb950" stroke-width="1"/>
+    <text x="570" y="1175" fill="#3fb950" font-size="11" font-weight="500" text-anchor="middle">Reads: test_results.evaluations</text>
+    <text x="570" y="1189" fill="#8b949e" font-size="10" text-anchor="middle">triage_metadata.models</text>
+
+    <rect x="705" y="1155" width="240" height="40" rx="6" fill="#161b22" stroke="#3fb950" stroke-width="1"/>
+    <text x="825" y="1175" fill="#3fb950" font-size="11" font-weight="500" text-anchor="middle">Reads: results.model_registry</text>
+    <text x="825" y="1189" fill="#8b949e" font-size="10" text-anchor="middle">results.evaluations</text>
+  </g>
+
+  <!-- Arrow: ml-evaluate → pg-post-model -->
+  <line x1="700" y1="1210" x2="700" y2="1250" stroke="#3fb950" stroke-width="2" marker-end="url(#arrowGreen)" filter="url(#glowSubtle)" class="fade5"/>
+
+  <!-- pg-post-model -->
+  <g class="fade5" filter="url(#dropShadow)">
+    <rect x="475" y="1255" width="450" height="90" rx="12" fill="#0d1117" stroke="#79c0ff" stroke-width="2"/>
+    <text x="700" y="1283" fill="#79c0ff" font-size="14" font-weight="600" text-anchor="middle">pg-post-model</text>
+    <text x="700" y="1303" fill="#8b949e" font-size="11" text-anchor="middle">Deep diagnostics: error trees, near-miss, calibration</text>
+    <text x="700" y="1320" fill="#8b949e" font-size="11" text-anchor="middle">Jaccard similarity, prototype entities, threshold robustness</text>
+    <text x="700" y="1337" fill="#8b949e" font-size="10" text-anchor="middle">Reads from results.* or test_results.* — produces diagnostic .org report</text>
+  </g>
+
+  <!-- ========== CROSS-CUTTING: dialectical-or ========== -->
+  <g class="fade5" filter="url(#dropShadow)">
+    <rect x="40" y="1400" width="340" height="55" rx="27" fill="#0d1117" stroke="url(#gradAmberRed)" stroke-width="2"/>
+    <text x="210" y="1425" fill="#d29922" font-size="13" font-weight="600" text-anchor="middle">dialectical-or</text>
+    <text x="210" y="1443" fill="#8b949e" font-size="10" text-anchor="middle">Political content analysis — applies at any stage</text>
+  </g>
+
+  <!-- Cross-cutting: metodologia -->
+  <g class="fade5" filter="url(#dropShadow)">
+    <rect x="420" y="1400" width="340" height="55" rx="27" fill="#0d1117" stroke="url(#gradBluePurple)" stroke-width="2"/>
+    <text x="590" y="1425" fill="#58a6ff" font-size="13" font-weight="600" text-anchor="middle">metodologia</text>
+    <text x="590" y="1443" fill="#8b949e" font-size="10" text-anchor="middle">Explains approach to team — applies at any stage</text>
+  </g>
+
+  <!-- Cross-cutting: pipeline-check -->
+  <g class="fade5" filter="url(#dropShadow)">
+    <rect x="800" y="1400" width="340" height="55" rx="27" fill="#0d1117" stroke="url(#gradGreenCyan)" stroke-width="2"/>
+    <text x="970" y="1425" fill="#3fb950" font-size="13" font-weight="600" text-anchor="middle">pipeline-check</text>
+    <text x="970" y="1443" fill="#8b949e" font-size="10" text-anchor="middle">Audits stage completion — read-only</text>
+  </g>
+
+  <!-- ========== LEGEND ========== -->
+  <g class="fade5">
+    <text x="40" y="1510" fill="#8b949e" font-size="13" font-weight="600" letter-spacing="1.5">LEGEND</text>
+
+    <!-- Schema colors -->
+    <rect x="40" y="1525" width="14" height="14" rx="3" fill="#d29922"/>
+    <text x="62" y="1537" fill="#8b949e" font-size="11">raw.* — unprocessed partner data (text)</text>
+
+    <rect x="40" y="1548" width="14" height="14" rx="3" fill="#3fb950"/>
+    <text x="62" y="1560" fill="#8b949e" font-size="11">clean.*, contracts.*, results.* — validated / production data</text>
+
+    <rect x="40" y="1571" width="14" height="14" rx="3" fill="#bc8cff"/>
+    <text x="62" y="1583" fill="#8b949e" font-size="11">ontology.*, ml.* — ML problem structure and features</text>
+
+    <rect x="40" y="1594" width="14" height="14" rx="3" fill="#79c0ff"/>
+    <text x="62" y="1606" fill="#8b949e" font-size="11">features.*, synthetic_data.* — computed / generated data</text>
+
+    <!-- Connection types -->
+    <line x1="550" y1="1532" x2="610" y2="1532" stroke="#58a6ff" stroke-width="2"/>
+    <text x="620" y="1537" fill="#8b949e" font-size="11">Skill dependency (required upstream)</text>
+
+    <line x1="550" y1="1555" x2="610" y2="1555" stroke="#79c0ff" stroke-width="1.5" stroke-dasharray="6 3"/>
+    <text x="620" y="1560" fill="#8b949e" font-size="11">Data input (reads from schema)</text>
+
+    <!-- Skill boundary -->
+    <rect x="550" y="1574" width="60" height="20" rx="6" fill="none" stroke="#58a6ff" stroke-width="2"/>
+    <text x="620" y="1588" fill="#8b949e" font-size="11">Skill boundary (creates schemas inside)</text>
+
+    <rect x="550" y="1597" width="60" height="20" rx="12" fill="none" stroke="url(#gradAmberRed)" stroke-width="2"/>
+    <text x="620" y="1611" fill="#8b949e" font-size="11">Cross-cutting skill (applies at any stage)</text>
+  </g>
+
+  <!-- Pulse indicators on key schemas -->
+  <circle cx="605" cy="262" r="3" fill="#d29922" class="pulse-anim"/>
+  <circle cx="795" cy="262" r="3" fill="#3fb950" class="pulse-anim"/>
+  <circle cx="575" cy="650" r="3" fill="#bc8cff" class="pulse-anim"/>
+  <circle cx="830" cy="650" r="3" fill="#58a6ff" class="pulse-anim"/>
+</svg>
