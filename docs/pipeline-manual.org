@@ -48,7 +48,7 @@ The pipeline is organized into four tracks, plus cross-cutting tools:
 #+attr_html: :width 600px
 #+caption: Data Flow Diagram --- pg-*/ml-*/or-* Pipeline
 #+name: fig:pipeline-dfd
-[[file:../../../assets/skill-pipeline-dfd.svg]]
+[[file:../assets/skill-pipeline-dfd.svg]]
 
 ** Skill Pipeline Overview
 
@@ -57,7 +57,7 @@ The pipeline is organized into four tracks, plus cross-cutting tools:
 #+attr_html: :width 600px
 #+caption: Skill Pipeline Overview
 #+name: fig:pipeline-overview
-[[file:../../../assets/skill-pipeline.svg]]
+[[file:../assets/skill-pipeline.svg]]
 
 ** Dependency Graph
 
