@@ -65,6 +65,32 @@ ln -s "$PWD/skills/pg-data-discovery" /path/to/your/project/.claude/skills/
 | `report-export` | Export to corporate white papers |
 | `diagram` | Generate SVG diagrams |
 
+### Research skills
+
+Domain skills and slash commands for academic research workflows (economics, political science, public policy).
+
+#### Domain skills
+
+| Skill | Purpose |
+|-------|---------|
+| `research/academic-writing` | Manuscript prose conventions (intros, empirical strategy, results) |
+| `research/causal-inference` | DiD, RDD, IV, synthetic control implementations |
+| `research/data-management` | Data cleaning, merges, panel data, reproducibility |
+| `research/replication-package` | AEA-aligned replication package standards |
+
+#### Slash commands
+
+| Skill | Invocation | Purpose |
+|-------|-----------|---------|
+| `research/check-bib` | `/check-bib [path]` | Audit BibTeX files for errors and inconsistencies |
+| `research/draft-abstract` | `/draft-abstract [path]` | Draft 3 abstract variants from a paper/notes |
+| `research/lit-search` | `/lit-search [topic]` | Search academic literature (top journals, working papers) |
+| `research/make-table` | `/make-table [path]` | Generate publication-ready LaTeX regression tables |
+| `research/project-status` | `/project-status` | Quick dashboard of a research project directory |
+| `research/respond-referees` | `/respond-referees [path]` | Draft structured responses to referee reports |
+| `research/review-pipeline` | `/review-pipeline [path]` | Audit a data/analysis pipeline for reproducibility |
+| `research/robustness-plan` | `/robustness-plan [path]` | Propose prioritized robustness checks for a paper |
+
 ### Reference
 
 | Skill | Purpose |
