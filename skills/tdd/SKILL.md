@@ -7,6 +7,7 @@ description: >
   Do NOT use for writing tests after implementation (just write tests
   normally), for load/performance testing, or for visual QA (use
   ui-review/pdf-review).
+effort: medium
 ---
 
 # Test-Driven Development

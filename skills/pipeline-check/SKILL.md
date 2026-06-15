@@ -9,6 +9,7 @@ description: >
   the specific skill directly), for reviewing code quality (use review or
   simplify), or for checking justfile conventions (use just skill).
 user-invocable: true
+effort: medium
 ---
 
 # Pipeline Check

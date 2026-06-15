@@ -17,6 +17,7 @@ description: >
   compatible", "before we start building". Do NOT trigger when the user wants to
   write SQL, generate experiment configs, train models, or evaluate results — those
   are pg-ml-pipeline or ml-implement tasks. This skill produces a DOCUMENT, not code.
+effort: high
 ---
 
 # ML Problem Formalization

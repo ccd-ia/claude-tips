@@ -16,6 +16,7 @@ description: >
   those belong to ml-evaluate. Do NOT use for pipeline building (ml-implement)
   or problem formalization (ml-formalization).
 user-invocable: true
+effort: high
 ---
 
 # pg-post-model

@@ -1,6 +1,7 @@
 ---
 name: review
 description: OR-focused code review for Python and org-mode. Use when reviewing OR model implementations, solver code, or org-mode computational notebooks. Triggers on "review this model", "check my formulation", "review OR code".
+effort: medium
 ---
 
 # Code Review

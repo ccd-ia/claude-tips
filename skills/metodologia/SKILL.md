@@ -25,6 +25,7 @@ description: >
   review (use lit-review or zotero-research), implementation code (use
   or-implement or ml-implement), a product requirements document (use
   write-a-prd), or a domain model before data arrives (use pg-domain-model).
+effort: medium
 ---
 
 # Metodologia Document Workflow

@@ -17,6 +17,7 @@ description: >
   (at minimum in clean.* tables). If the user hasn't loaded data yet, suggest
   pg-data-discovery first. If the user wants to harden a pipeline for production,
   suggest pg-data-stabilize.
+effort: high
 ---
 
 # PostgreSQL ML Pipeline

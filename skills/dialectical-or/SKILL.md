@@ -1,6 +1,7 @@
 ---
 name: dialectical-or
 description: "Core framework for dialectical operations research — making the political content of technical systems design visible, analyzable, and actionable. Trigger this skill whenever the user works on systems-of-systems design, multi-stakeholder infrastructure, public policy optimization, institutional design for corridors/ports/logistics, or any project where competing objectives reflect structural interests rather than mere preferences. Also trigger when the user mentions objective functions, stakeholder tradeoffs, political choices in modeling, contradictions in system design, or asks about who benefits from a given formulation. This skill provides the philosophical grounding; it references five methodological sub-skills for specific analytical steps."
+effort: high
 ---
 
 # Dialectical Operations Research
