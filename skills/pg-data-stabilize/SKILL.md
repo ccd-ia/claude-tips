@@ -13,6 +13,7 @@ description: >
   contracts, Parquet intermediate layers, or Great Expectations — the skill
   provides PostgreSQL-native alternatives to these tools. If the user hasn't
   done initial exploration yet, suggest pg-data-discovery first.
+effort: high
 ---
 
 # PostgreSQL Data Stabilization Pipeline

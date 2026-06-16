@@ -3,14 +3,16 @@ name: org-export
 user-invocable: true
 description: >
   Export org-mode files to PDF via Emacs batch mode (beamer slides, presentation,
-  handout, notes, or all formats). Use this skill whenever the user wants to
-  export an org file to PDF, generate slides, create a handout, produce lecture
-  notes, or batch-export all org files in a project. Also triggers on "export to
-  beamer", "make slides", "compile org to PDF", "org-mode to PDF", "generate
-  handout", "export all lectures". Auto-injects missing SETUPFILE header and
-  generates justfile recipes for future use without Claude Code. Do NOT trigger
-  for corporate reports or white papers (use report-export), or for pandoc
-  conversions (use dwim-shell-command).
+  handout, notes, arxiv preprint, or all teaching formats). Use this skill
+  whenever the user wants to export an org file to PDF, generate slides, create
+  a handout, produce lecture notes, build an arxiv-style preprint, or
+  batch-export all org files in a project. Also triggers on "export to beamer",
+  "make slides", "compile org to PDF", "org-mode to PDF", "generate handout",
+  "export all lectures", "arxiv PDF", "preprint PDF". Auto-injects missing
+  SETUPFILE header and generates justfile recipes for future use without Claude
+  Code. Do NOT trigger for corporate reports or white papers (use report-export),
+  or for pandoc conversions (use dwim-shell-command).
+effort: medium
 ---
 
 # Org Export Skill
@@ -25,7 +27,8 @@ Export `.org` files to PDF using the existing `nanounanue/org-export-*` function
 | presentation | `nanounanue/org-export--file-beamer-presentation` | Beamer with notes |
 | handout | `nanounanue/org-export--file-beamer-handout` | Beamer handout (2-up + lined notes) |
 | notes | `nanounanue/org-export--file-pdf-notes` | Article/notes PDF |
-| all | `nanounanue/org-export-all-file` | All 4 formats at once |
+| arxiv | `nanounanue/org-export-arxiv` | arXiv-style preprint PDF (pdflatex + natbib) |
+| all | `nanounanue/org-export-all-file` | All 4 teaching formats (does not include arxiv) |
 
 ## Instructions
 

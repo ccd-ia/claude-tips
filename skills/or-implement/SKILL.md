@@ -1,6 +1,7 @@
 ---
 name: or-implement
 description: Implement a mathematical formulation in Python with HiGHS or Pyomo. Use when (1) translating a math model into solver code, (2) choosing between exact and heuristic methods, (3) building OR solution pipelines with data loading, solving, and analysis. Triggers on "implement", "code this model", "solve with Python", "HiGHS", "Pyomo", "heuristic".
+effort: high
 ---
 
 # OR Implementation

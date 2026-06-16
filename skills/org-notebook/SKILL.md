@@ -1,6 +1,7 @@
 ---
 name: org-notebook
 description: Create and edit org-mode literate programming documents with org-babel for Python. Use when (1) creating computational notebooks in org-mode, (2) setting up org-babel source blocks with sessions, (3) configuring tangle/weave for reproducible research, (4) exporting to LaTeX, reveal.js, or HTML. Triggers on "org notebook", "org-babel", "literate programming", "tangle", "create org document".
+effort: medium
 ---
 
 # Org-mode Notebook Workflow

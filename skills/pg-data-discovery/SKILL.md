@@ -20,6 +20,7 @@ description: >
   archiving old artifacts, updating CLAUDE.md, and cleanup reporting.
   If the user already has data in PostgreSQL and wants to harden it for production, use
   pg-data-stabilize instead.
+effort: high
 ---
 
 # PostgreSQL Data Discovery Pipeline

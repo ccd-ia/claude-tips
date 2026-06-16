@@ -17,6 +17,7 @@ description: >
   PowerPoint/beamer slides — those have their own skills. This skill produces
   SVG FILES using the project's template palette, not code or chart libraries.
 user-invocable: true
+effort: medium
 ---
 
 # Diagram Generation Workflow

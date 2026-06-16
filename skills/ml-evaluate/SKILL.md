@@ -19,6 +19,7 @@ description: >
   error trees, near-miss, calibration, score distributions, prototype
   identification (use pg-post-model).
 user-invocable: true
+effort: high
 ---
 
 # ML Model Evaluation

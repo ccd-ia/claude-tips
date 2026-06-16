@@ -17,6 +17,7 @@ description: >
   ml-formalization), write SQL feature queries (use pg-ml-pipeline), or implement
   optimization models (use or-implement). This skill produces CODE and INFRASTRUCTURE,
   not problem definition documents.
+effort: high
 ---
 
 # ML Implementation

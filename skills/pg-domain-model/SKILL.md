@@ -17,6 +17,7 @@ description: >
   type is familiar but the data hasn't arrived yet. If the user already HAS data,
   suggest pg-data-discovery instead. If they have data in PostgreSQL and want ML,
   suggest pg-ml-pipeline.
+effort: high
 ---
 
 # Domain Modeling: From Problem Knowledge to Formal Ontology

@@ -17,6 +17,7 @@ description: >
   as generation parameters. It supports two modes: discrete-event simulation
   (faithful to dynamics, for demos) and statistical sampling (fast, for pipeline
   testing). If no domain model exists yet, suggest pg-domain-model first.
+effort: high
 ---
 
 # Synthetic Data Generation from Domain Models

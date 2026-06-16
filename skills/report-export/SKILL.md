@@ -12,6 +12,7 @@ description: >
   slides, beamer presentations, or lecture materials (use org-export), or for
   academic papers.
 user-invocable: true
+effort: medium
 ---
 
 # Report Export Skill

@@ -1,6 +1,7 @@
 ---
 name: or-formalization
 description: Convert problem descriptions into rigorous mathematical formulations. Use when (1) translating prose problem statements to optimization models, (2) formalizing objective functions and constraints, (3) creating MILP/LP/NLP specifications, (4) documenting mathematical models for OR courses or research. Triggers on phrases like "formalize", "model this", "write the optimization", "define the objective".
+effort: high
 ---
 
 # OR Formalization Workflow
