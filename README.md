@@ -34,10 +34,12 @@ ln -s "$PWD/skills/pg-data-discovery" /path/to/your/project/.claude/skills/
 | 3 | `pg-domain-model` | Model the problem domain before data arrives |
 | 4 | `pg-domain-synth` | Generate synthetic data from domain model |
 | 5 | `ml-formalization` | Define the ML problem (what, for whom, when) |
-| 6 | `ml-implement` | Implement the ML pipeline (Triage/sklearn) |
-| 7 | `ml-evaluate` | Evaluate models (audition, bias, interpretability) |
-| 8 | `pg-ml-pipeline` | Full ML pipeline in PostgreSQL |
-| 9 | `pg-post-model` | Deep single-model diagnostics |
+| 6 | `eda` | Profile entity/event/outcome/label/base-rate over time (with plots) before modeling |
+| 7 | `ml-implement` | Implement the ML pipeline (Triage/sklearn) |
+| 8 | `ml-evaluate` | Evaluate models (audition, bias, interpretability) |
+| 9 | `pg-ml-pipeline` | Full ML pipeline in PostgreSQL |
+| 10 | `featurizer-dfs` | Automated point-in-time feature synthesis (DFS) — composes with `pg-ml-pipeline` |
+| 11 | `pg-post-model` | Deep single-model diagnostics |
 
 ### OR skills
 
