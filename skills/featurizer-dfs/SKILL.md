@@ -2,7 +2,7 @@
 name: featurizer-dfs
 description: >
   Drive Featurizer — the PostgreSQL-native Deep Feature Synthesis (DFS) engine
-  (https://github.com/dssg/featurizer) — to synthesize a point-in-time-correct
+  (https://github.com/ccd-ia/featurizer) — to synthesize a point-in-time-correct
   feature matrix from a relational schema. Use this skill whenever the user wants to generate features
   with Featurizer, author or fix a Featurizer `config.yaml`, model an entity graph
   for automated feature engineering, set up as-of (temporal) joins, choose
@@ -21,10 +21,10 @@ effort: high
 ---
 
 <!-- Vendored copy of the featurizer-dfs skill that ships with the Featurizer
-     repo (https://github.com/dssg/featurizer). Re-sync when Featurizer's config
+     repo (https://github.com/ccd-ia/featurizer). Re-sync when Featurizer's config
      schema, CLI, or primitive set changes. -->
 
-# Featurizer — Deep Feature Synthesis (PostgreSQL)
+# Featurizer — Deep Feature Synthesis (PostgreSQL) — v0.9.1
 
 Featurizer implements Deep Feature Synthesis for relational PostgreSQL data with
 first-class temporal semantics. You declare an entity graph once; it traverses
@@ -60,7 +60,7 @@ temporal splits, or train models — keep those in `pg-ml-pipeline` / `ml-implem
   - **As-of lookup flows parent → child.** A `temporal: {mode: as_of}` block lets
     the child pull the *latest parent row as of the child's timestamp*. The
     lookup/dimension table is declared `parent`, the timestamped target is
-    `child`. (In the repo's `featurizer/featurizer.yaml`, `care_plans` is the
+    `child`. (In this repo's `featurizer/featurizer.yaml`, `care_plans` is the
     *parent* of `patients` with `mode: as_of, grace: P21D` — counterintuitive but
     correct: each patient row pulls its most-recent care plan.)
 
@@ -115,15 +115,69 @@ relationships:
 3. **`grace`** (e.g. `P21D`) on an as-of join widens how stale a parent row may be
    and still match. Set it to the real domain validity window; default is exact.
 4. **`child_timestamp`** overrides the source entity's timestamp column for a
-   relationship when it differs from the entity's declared `temporal_ix`.
+   relationship when it differs from the entity's declared `temporal_ix`. It is
+   the only override key the `temporal:` block accepts besides `mode`/`grace` —
+   since v0.4.2 the validator warns on unknown keys (e.g. `child_time`).
 5. **`variables[*].type`** ∈ {`numeric`, `categorical`, `text`}; it gates which
    primitives apply (entropy/hhi need categorical, lexical transforms need text).
+   A target-entity variable can additionally set **`role`**: `categorical` →
+   one-hot encoded against a **fixed vocabulary** — declared `vocabulary: [...]`
+   or read from the column's PostgreSQL ENUM, never learned from the data
+   (split-blind; NULL/out-of-vocabulary → all-zero row); `identifier` → loudly
+   excluded from the output (names, license numbers). One-hot columns are named
+   `"<entity>.<col>=<value>"`; `f.feature_manifest` / `f.manifest_dataframe()`
+   map column ↔ full label. See `examples/05-categoricals-output/config.yaml`.
 6. **Per-variable `intervals`** override the global `intervals` for that column.
+7. **Parallel relationships need `name:`** (v0.5.0). Two relationships between
+   the same entity pair (orders as buyer AND as seller) must each declare a
+   distinct `name:` — validation errors otherwise (before v0.5.0 the second leg
+   silently vanished). The name becomes the feature alias
+   (`SUM(purchases.amount|…)`) and qualifies transferred columns
+   (`"purchases.score"`). Unambiguous configs need no `name:` and keep their
+   existing feature names. Parent/child key column names may differ per side —
+   the engine references each side's own column.
+8. **`as_of_boundary`** (top-level, optional): `inclusive` (default — an event
+   dated exactly on the as-of date is knowable, `<=`) or `exclusive` (`<`).
+
+## Beyond the registry: planner passes & φ-bridges
+
+Some feature families are **not** registry primitives:
+
+- **Planner passes**, driven by their own config blocks:
+  - `peer_groups` (per-entity): leave-one-out comparisons against peers
+    sharing a categorical — `PEER_GROUP_SIZE`, `PEER_MEAN`/`PEER_ZSCORE`/
+    `PEER_PCTILE`/`EGO_MINUS_PEER_MEAN`, `PEER_EVENT_RATE`.
+  - `spatial_relationships` (top-level): co-location count / distance-to-
+    nearest / KDE intensity between entities with lat/lon `spatial_ix`.
+  - `graph_relationships` (top-level, v0.9.0): native 1-hop graph features
+    over an edge table, pure SQL — `edges: {table, source, target, timestamp}`
+    (**timestamp required** — as-of by construction), optional `right`
+    neighbour-state entity, `measures`/`shares` defaulting from declared
+    variable types, `features ⊆ {degree, neighbour_mean, neighbour_share}`.
+    Emits `DEGREE(<name>)` (+ one windowed variant per interval) and
+    `NEIGHBOUR_MEAN`/`NEIGHBOUR_SHARE`, bounded by BOTH the edge timestamp
+    and the neighbour state's `temporal_ix`. Strictly 1-hop (2-hop leaks
+    neighbours' future labels — deliberately not offered).
+- **φ-bridges** (`featurizer.bridge`, heavy deps behind the `[bridge]`
+  extra): precompute → materialize a column → `emit_yaml()` a config
+  fragment the spine aggregates like any `Variable`. Shipped families
+  (v0.9.0/0.9.1): sentiment / readability / language-id (dependency-free,
+  Spanish-register defaults), spaCy NER counts, multi-metric centralities +
+  Louvain community (rebuilt per as-of window via `materialize_snapshots` —
+  never slice a full-history graph), sentence embeddings → pgvector,
+  embedding-trajectory novelty/drift/volatility, change-point/periodicity,
+  Markov surprisal, and text-induced **edge builders** (near-duplicate
+  MinHash/LSH, co-mentions) whose `(src, dst, ts)` output feeds the graph
+  features. Fitted models train on pre-t₀ rows only (`assert_pre_t0`);
+  pretrained models declare `model_vintage`. `persist=True` writes real
+  tables for Dagster/Snakemake assets. Worked examples:
+  `examples/06-graph-text-bridge/` and the bridge cookbook
+  (https://ccd-ia.github.io/featurizer/engineering/bridge-cookbook/).
 
 ## Feature-count budget (the explosion governor)
 
 Feature count ≈ `entities × variables × primitives × intervals`, compounded by
-`max_depth` traversal. There are **43 aggregations + 71 transformers (114
+`max_depth` traversal. There are **67 aggregations + 83 transformers (150
 primitives)** registered — requesting all of them at `max_depth: 3` across several
 intervals yields *thousands* of columns and an unusable matrix.
 
@@ -153,9 +207,28 @@ uv run python -m featurizer list-primitives --type all --category   # add -s for
 from featurizer import Featurizer
 
 f = Featurizer("config.yaml")
-print(f.query)            # the pure-SQL feature query
-df = f.to_dataframe()     # execute against the live DB → matrix
+print(f.query)                    # the pure-SQL feature query
+df = f.to_dataframe()             # execute against the live DB → pandas matrix
+tbl = f.to_arrow(connection=conn, impute=True)  # binary COPY → pyarrow, no pandas hop
+f.to_parquet("out.parquet", connection=conn)    # Arrow path written to Parquet
+f.to_tables("features")           # persist triage-style feature-group tables
 ```
+
+- **Wide matrices auto-shard into column groups** (PostgreSQL's 1664
+  columns-per-row limit): `to_arrow` returns an `OrderedDict` of group tables,
+  `to_parquet` writes one file per group under a directory, and `to_tables`
+  persists `"<schema>"."<target>_group_<NNN>"` tables — all groups re-join on
+  `(as_of_date, <target id>)` to reconstruct the full matrix.
+- **Imputation is opt-in and fit-free by default** (`impute=False`): when
+  enabled, count-like features → 0 and measures stay NULL with stable
+  `<feature>__missing` indicators; a fitted `measure_strategy`
+  (`"mean"`/`"median"`) additionally requires `allow_full_matrix_fit=True`
+  (ADR-0001 leakage gate).
+- **Performance is handled for you** (v0.6–0.8): set-based pre-aggregation
+  replaced correlated subqueries, the executor `ANALYZE`s `as_of_dates` and
+  applies planner tuning automatically, and wide configs shard by lineage
+  with a window-function budget. If a run is slow, `EXPLAIN` first — do not
+  hand-shard.
 
 - **Validate → read SQL → execute.** Never run `.to_dataframe()` against a large
   DB before reading `.query` once — depth/interval mistakes are obvious in the SQL
@@ -198,7 +271,7 @@ high-redundancy, low-importance features before training.
 
 ## Anti-patterns
 
-- ❌ Requesting all 114 primitives "to be safe" → thousands of useless columns.
+- ❌ Requesting all 150 primitives "to be safe" → thousands of useless columns.
   Start curated, add deliberately.
 - ❌ Inverting parent/child → empty or wrong features. Aggregation is child→parent.
 - ❌ Missing/incorrect `temporal_ix` → leakage or no windowed features.
@@ -216,9 +289,20 @@ high-redundancy, low-importance features before training.
 | List with example SQL | `uv run python -m featurizer list-primitives -s` |
 | Render SQL | `Featurizer("config.yaml").query` |
 | Execute → DataFrame | `Featurizer("config.yaml").to_dataframe()` |
+| Execute → Arrow (no pandas hop) | `f.to_arrow(connection=conn, impute=True)` |
+| Write Parquet (file or group dir) | `f.to_parquet(path, connection=conn)` |
+| Persist feature-group tables | `f.to_tables("schema")` |
+| Column ↔ label manifest (+lineage/descriptions) | `f.feature_manifest` / `f.manifest_dataframe()` |
+| Persisted manifest table | written by `to_tables` as `"<schema>"."<stem>_manifest"` |
 | Debug traversal | `FEATURIZER_DEBUG=1 …` or `Featurizer(..., debug=True)` |
 | Register a primitive | `register_aggregation("name", obj)` / `register_transformer(...)` |
 
-Core modules for bespoke workflows: `featurizer/planner.py` (traversal),
-`featurizer/sql.py` (rendering), `featurizer/executor.py` (execution),
-`featurizer/validation.py` (config checks).
+Core modules for bespoke workflows: `featurizer/planner.py` (traversal +
+planner passes), `featurizer/sql.py` (rendering), `featurizer/executor.py`
+(execution), `featurizer/validation.py` (config checks),
+`featurizer/bridge/` (φ-bridge families).
+
+Docs hub: https://ccd-ia.github.io/featurizer/ (configuration reference,
+primitives explorer, bridge cookbook, ADRs). Distribution is GitHub releases
+on `ccd-ia/featurizer` (no PyPI, deliberate): pin
+`featurizer @ git+https://github.com/ccd-ia/featurizer@v0.9.1`.
