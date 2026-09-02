@@ -20,11 +20,12 @@ user-invocable: true
 effort: high
 ---
 
-<!-- Vendored copy of the featurizer-dfs skill that ships with the Featurizer
-     repo (https://github.com/ccd-ia/featurizer). Re-sync when Featurizer's config
-     schema, CLI, or primitive set changes. -->
+<!-- VENDORED SNAPSHOT of the featurizer-dfs skill. Source of truth:
+     .claude/skills/featurizer-dfs/SKILL.md in https://github.com/ccd-ia/featurizer,
+     where tests/test_skill_parity.py pins it to the engine. Re-vendor the body
+     (from the H1 down) after every Featurizer release; keep this frontmatter. -->
 
-# Featurizer — Deep Feature Synthesis (PostgreSQL) — v0.9.1
+# Featurizer — Deep Feature Synthesis (PostgreSQL) — v1.1.0
 
 Featurizer implements Deep Feature Synthesis for relational PostgreSQL data with
 first-class temporal semantics. You declare an entity graph once; it traverses
@@ -35,6 +36,12 @@ computes a point-in-time-correct feature matrix indexed by `(as_of_date,
 The Python API is trivial (`Featurizer("config.yaml").query` → SQL string;
 `.to_dataframe()` → matrix). **All the difficulty is in `config.yaml`**, which is
 convention-heavy and leakage-prone. This skill's job is to get that config right.
+
+Since 1.0.0 the public surface is **frozen** (ADR-0015): config schema, the
+`Featurizer` methods and their return shapes, output column naming, the
+imputation contract and the φ-bridge contract only change with a major version
+and a deprecation cycle. See "Stability & support" below for what is *not*
+frozen.
 
 ## When Featurizer vs `pg-ml-pipeline`
 
@@ -75,9 +82,15 @@ target: patients          # the entity the feature matrix is indexed by
 max_depth: 2              # traversal depth — see "feature-count budget" below
 intervals: [P7D, P1M]    # ISO-8601 durations; global default windows
 
-# Primitive selection (optional). Omit → curated active set (count, mean, sum,
-# stddev, min, max, median, nunique, recency, tenure + default transformers).
-# These TOP-LEVEL lists are the real selection mechanism (config.get(...)).
+# Primitive selection (optional). These TOP-LEVEL lists are the real selection
+# mechanism. Three spellings, three meanings (the last one since 1.0.1):
+#   omitted / null  → curated active set (count, mean, sum, stddev, min, max,
+#                     median, nunique, recency, tenure + 17 default transformers)
+#   [a, b, c]       → exactly those primitives
+#   []              → suppress that layer: `aggregations: []` builds zero
+#                     aggregation features; `transformations: []` passes
+#                     features through unchanged (identical to `[identity]`).
+#                     Before 1.0.1 an explicit [] silently applied the defaults.
 aggregations:    [sum, mean, recency, gap_cv, entropy]
 transformations: [identity, lag_1, rolling_mean_7]
 
@@ -118,15 +131,18 @@ relationships:
    relationship when it differs from the entity's declared `temporal_ix`. It is
    the only override key the `temporal:` block accepts besides `mode`/`grace` —
    since v0.4.2 the validator warns on unknown keys (e.g. `child_time`).
-5. **`variables[*].type`** ∈ {`numeric`, `categorical`, `text`}; it gates which
-   primitives apply (entropy/hhi need categorical, lexical transforms need text).
-   A target-entity variable can additionally set **`role`**: `categorical` →
-   one-hot encoded against a **fixed vocabulary** — declared `vocabulary: [...]`
-   or read from the column's PostgreSQL ENUM, never learned from the data
-   (split-blind; NULL/out-of-vocabulary → all-zero row); `identifier` → loudly
-   excluded from the output (names, license numbers). One-hot columns are named
-   `"<entity>.<col>=<value>"`; `f.feature_manifest` / `f.manifest_dataframe()`
-   map column ↔ full label. See `examples/05-categoricals-output/config.yaml`.
+5. **`variables[*].type`** ∈ {`numeric`, `categorical`, `text`, `boolean`,
+   `date`, `timestamp`, `index`, `vector`}. The first three carry the
+   primitives (entropy/hhi need categorical, lexical transforms need text);
+   `index` marks a join key that must be projected through an as-of join
+   without being featurized. A target-entity variable can additionally set
+   **`role`**: `categorical` → one-hot encoded against a **fixed vocabulary** —
+   declared `vocabulary: [...]` or read from the column's PostgreSQL ENUM
+   (introspected once at construction, so pass `Featurizer(..., connection=conn)`
+   or have `PG*`/`DATABASE_URL` set), never learned from the data (split-blind;
+   NULL/out-of-vocabulary → all-zero row); `identifier` → loudly excluded from
+   the output (names, license numbers). One-hot columns are named
+   `"<entity>.<col>=<value>"`. See `examples/05-categoricals-output/config.yaml`.
 6. **Per-variable `intervals`** override the global `intervals` for that column.
 7. **Parallel relationships need `name:`** (v0.5.0). Two relationships between
    the same entity pair (orders as buyer AND as seller) must each declare a
@@ -138,6 +154,25 @@ relationships:
    the engine references each side's own column.
 8. **`as_of_boundary`** (top-level, optional): `inclusive` (default — an event
    dated exactly on the as-of date is knowable, `<=`) or `exclusive` (`<`).
+9. **Column names longer than 63 bytes are hash-truncated** to
+   `<head 54>~<8 hex>` (PostgreSQL's identifier limit; ADR-0007, frozen). Nested
+   features truncate routinely — on the sample config 1,217 of 2,104 columns
+   do. **Never parse or glob physical column names.** The manifest carries the
+   full `label`, a `truncated` flag and lineage for every column
+   (`f.feature_manifest` / `f.manifest_dataframe()`; `to_tables` persists it
+   as `"<schema>"."<stem>_manifest"`), and since 1.1.0 the selection helpers
+   glob that label for you:
+   ```python
+   cols = f.columns_matching("*frecuencia_cardiaca*")   # physical names, output order
+   rows = f.manifest_matching("*(inspections.kw_*")     # full ManifestEntry rows
+   ```
+   Zero matches **raise `LookupError`** with near-miss suggestions (a silently
+   empty feature group is the failure this exists to prevent); pass
+   `allow_empty=True` when probing for optional features. Matching is
+   case-sensitive and against `label` only. For the SQL side,
+   `featurizer.manifest.glob_to_like(pattern)` returns a `LIKE` pattern plus its
+   escape character — `_` is literal in a glob but a wildcard in `LIKE`, and
+   ~95% of labels contain one.
 
 ## Beyond the registry: planner passes & φ-bridges
 
@@ -160,18 +195,18 @@ Some feature families are **not** registry primitives:
     neighbours' future labels — deliberately not offered).
 - **φ-bridges** (`featurizer.bridge`, heavy deps behind the `[bridge]`
   extra): precompute → materialize a column → `emit_yaml()` a config
-  fragment the spine aggregates like any `Variable`. Shipped families
-  (v0.9.0/0.9.1): sentiment / readability / language-id (dependency-free,
-  Spanish-register defaults), spaCy NER counts, multi-metric centralities +
-  Louvain community (rebuilt per as-of window via `materialize_snapshots` —
-  never slice a full-history graph), sentence embeddings → pgvector,
-  embedding-trajectory novelty/drift/volatility, change-point/periodicity,
-  Markov surprisal, and text-induced **edge builders** (near-duplicate
-  MinHash/LSH, co-mentions) whose `(src, dst, ts)` output feeds the graph
-  features. Fitted models train on pre-t₀ rows only (`assert_pre_t0`);
-  pretrained models declare `model_vintage`. `persist=True` writes real
-  tables for Dagster/Snakemake assets. Worked examples:
-  `examples/06-graph-text-bridge/` and the bridge cookbook
+  fragment the spine aggregates like any `Variable`. Shipped families:
+  sentiment / readability / language-id (dependency-free, Spanish-register
+  defaults), spaCy NER counts, TF-IDF topic shares, sentence embeddings →
+  pgvector, embedding-trajectory novelty/drift/volatility, PageRank and
+  multi-metric centralities + Louvain community (rebuilt per as-of window via
+  `materialize_snapshots` — never slice a full-history graph),
+  change-point/periodicity, Markov surprisal, and text-induced **edge
+  builders** (near-duplicate MinHash/LSH, co-mentions) whose `(src, dst, ts)`
+  output feeds the graph features. Fitted models train on pre-t₀ rows only
+  (`assert_pre_t0`); pretrained models declare `model_vintage`.
+  `persist=True` writes real tables for Dagster/Snakemake assets. Worked
+  examples: `examples/06-graph-text-bridge/` and the bridge cookbook
   (https://ccd-ia.github.io/featurizer/engineering/bridge-cookbook/).
 
 ## Feature-count budget (the explosion governor)
@@ -212,13 +247,21 @@ df = f.to_dataframe()             # execute against the live DB → pandas matri
 tbl = f.to_arrow(connection=conn, impute=True)  # binary COPY → pyarrow, no pandas hop
 f.to_parquet("out.parquet", connection=conn)    # Arrow path written to Parquet
 f.to_tables("features")           # persist triage-style feature-group tables
+
+# select features by their full label, never by physical (possibly truncated) name
+cardiac = f.columns_matching("*frecuencia_cardiaca*")
 ```
 
 - **Wide matrices auto-shard into column groups** (PostgreSQL's 1664
   columns-per-row limit): `to_arrow` returns an `OrderedDict` of group tables,
   `to_parquet` writes one file per group under a directory, and `to_tables`
   persists `"<schema>"."<target>_group_<NNN>"` tables — all groups re-join on
-  `(as_of_date, <target id>)` to reconstruct the full matrix.
+  `(as_of_date, <target id>)` to reconstruct the full matrix. `to_tables`
+  additionally pre-flights each group's heap row width (a CTAS row must fit one
+  8 KiB page) and re-partitions into more, narrower tables when it would not
+  (1.0.0) — so it can emit more groups than `to_arrow` for the same config.
+  Documented residual: an as-of relationship *inside* an oversized child chain
+  that gets materialized raises `NotImplementedError`.
 - **Imputation is opt-in and fit-free by default** (`impute=False`): when
   enabled, count-like features → 0 and measures stay NULL with stable
   `<feature>__missing` indicators; a fitted `measure_strategy`
@@ -246,6 +289,22 @@ Point-in-time correctness is *why* Featurizer exists over a naive join. Guard it
   (nearest, within `grace`) parent row — verify, don't assume.
 - The matrix is `(as_of_date, <entity_id>)`-indexed. **NULLs are signal**
   (no events in window), not errors — do not blanket-impute upstream.
+
+## Stability & support (v1.0+)
+
+- **Frozen (ADR-0015):** the YAML config schema including the
+  `peer_groups` / `spatial_relationships` / `graph_relationships` blocks, the
+  `Featurizer` public surface and return shapes, the ADR-0007 output-naming
+  contract (including 63-byte capping), the opt-in imputation contract, and
+  the φ-bridge contract. Breaking any of these needs a major version and a
+  ≥-one-minor deprecation cycle (loguru warning first).
+- **Not frozen:** planner/renderer internals, CTE names, SQL text, module
+  layout. Consumer code that asserts on CTE names or SQL fragments is
+  asserting on internals — key off the manifest and the output columns.
+- **Tested matrix:** DB-free tier on Python 3.10–3.13; the generated SQL
+  executes on PostgreSQL 14/16/17 in CI. Downstream pins (triage-pg) pin the
+  engine version into artifact identity, so a pin bump intentionally
+  invalidates feature caches even when no column is renamed.
 
 ## Integration with the ML catalog
 
@@ -277,6 +336,11 @@ high-redundancy, low-importance features before training.
 - ❌ Missing/incorrect `temporal_ix` → leakage or no windowed features.
 - ❌ Regressing/aggregating without confirming the SQL only looks backward.
 - ❌ Executing on a large DB before validating + reading the rendered SQL.
+- ❌ Selecting features by globbing *physical* column names — truncated columns
+  silently fall out of the group. Glob the manifest label with
+  `f.columns_matching(...)`.
+- ❌ Writing `aggregations: []` on an engine older than 1.0.1 expecting "none" —
+  it applied the defaults. Pin ≥ 1.0.1 or spell the layer explicitly.
 - ❌ Rebuilding cohorts/labels/splits here — that's `pg-ml-pipeline`'s job.
 - ❌ Imputing NULLs at synthesis time — they carry "no activity" signal.
 
@@ -293,16 +357,21 @@ high-redundancy, low-importance features before training.
 | Write Parquet (file or group dir) | `f.to_parquet(path, connection=conn)` |
 | Persist feature-group tables | `f.to_tables("schema")` |
 | Column ↔ label manifest (+lineage/descriptions) | `f.feature_manifest` / `f.manifest_dataframe()` |
+| Select columns by label glob (1.1.0) | `f.columns_matching("*pattern*")` → physical names; `f.manifest_matching(...)` → rows |
+| Same glob on the persisted manifest table | `featurizer.manifest.glob_to_like(pattern)` → `(like_pattern, escape_char)` |
 | Persisted manifest table | written by `to_tables` as `"<schema>"."<stem>_manifest"` |
 | Debug traversal | `FEATURIZER_DEBUG=1 …` or `Featurizer(..., debug=True)` |
 | Register a primitive | `register_aggregation("name", obj)` / `register_transformer(...)` |
 
 Core modules for bespoke workflows: `featurizer/planner.py` (traversal +
 planner passes), `featurizer/sql.py` (rendering), `featurizer/executor.py`
-(execution), `featurizer/validation.py` (config checks),
-`featurizer/bridge/` (φ-bridge families).
+(execution), `featurizer/validation.py` (config checks), `featurizer/manifest.py`
+(labels, lineage, glob helpers), `featurizer/bridge/` (φ-bridge families).
 
 Docs hub: https://ccd-ia.github.io/featurizer/ (configuration reference,
-primitives explorer, bridge cookbook, ADRs). Distribution is GitHub releases
-on `ccd-ia/featurizer` (no PyPI, deliberate): pin
-`featurizer @ git+https://github.com/ccd-ia/featurizer@v0.9.1`.
+primitives explorer, bridge cookbook, FAQ, ADRs). Distribution is GitHub
+releases on `ccd-ia/featurizer` (no PyPI, deliberate); each release also
+attaches a `docs-site-vX.Y.Z.tar.gz` snapshot. Pin
+`featurizer[parquet] @ git+https://github.com/ccd-ia/featurizer@v1.1.0`
+(extras: `parquet` for Arrow/Parquet output, `bridge` for φ-bridges, `viz` for
+`FeaturizerViz`).
