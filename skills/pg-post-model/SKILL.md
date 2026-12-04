@@ -1,145 +1,211 @@
 ---
 name: pg-post-model
 description: >
-  Deep single-model diagnostics for Triage/DSSG ML pipelines AFTER model
-  selection. Use this skill when a specific model has been chosen (via
-  ml-evaluate) and the user wants to understand its behavior in depth —
-  error trees (decision tree on FP/FN), near-miss analysis, calibration
-  diagrams, score distributions, Jaccard similarity between model lists,
-  prototype entity identification, and temporal stability of a fixed model.
-  Triggers on "error tree", "near-miss analysis", "calibration diagram",
-  "score distribution", "Jaccard similarity", "prototype entities",
-  "false positive analysis", "false negative analysis", "diagnose this model",
-  "post-modelado profundo", "análisis de error profundo", "why does the model
-  fail", "characterize errors", "threshold robustness", "near-miss zone".
-  Do NOT use for model selection, audition, bias audit, or Rayid curves —
-  those belong to ml-evaluate. Do NOT use for pipeline building (ml-implement)
-  or problem formalization (ml-formalization).
+  Deep diagnostics of one triage-pg model AFTER selection in ml-evaluate,
+  run through triage-pg's `triage postmodel` / `triage plot` (>= 1.6.0) and
+  written up as an org report: error trees, near-miss, calibration, score
+  distributions, list overlap, prototypes, temporal stability; regression
+  (gains, residuals, baseline skill, WAPE), survival (KM by risk group,
+  Brier(t), survival calibration). Triggers on "error tree", "near-miss
+  analysis", "calibration diagram", "score distribution", "Jaccard
+  similarity", "prototype entities", "false positive analysis", "diagnose
+  this model", "post-modelado profundo", "análisis de error profundo", "why
+  does the model fail", "threshold robustness", "survival calibration", "KM
+  by risk group", "forecast bias over time", "residual diagnostics", "WAPE
+  by segment". Not for model selection, audition, bias audit or Rayid
+  curves (ml-evaluate), pipeline building (ml-implement), formalization
+  (ml-formalization), or the report that explains the models to a partner
+  (ml-partner-report).
 user-invocable: true
 effort: high
 ---
 
 # pg-post-model
 
-Deep single-model diagnostic suite for Triage/DSSG ML pipelines.
-Assumes a PostgreSQL-first workflow with Triage's schema conventions.
+Deep diagnostics of the model that `ml-evaluate` selected. **triage-pg computes
+every diagnostic. This skill computes nothing.** It decides which diagnostics
+apply, runs them through the triage-pg CLI, collects the output into an org
+report, and writes the recommendations.
 
-**Relationship to ml-evaluate**: ml-evaluate selects the model (audition,
-bias audit, Rayid curves, crosstabs across model groups). pg-post-model
-diagnoses the *selected* model deeply (error trees, near-miss, calibration,
-score distributions, prototype identification).
+Until 2026-11 this skill carried its own SQL templates and Python scripts
+(about 3,500 lines), on the belief that triage-pg shipped no postmodeling.
+That belief was wrong from triage-pg v1.0 (crosstabs and error trees, ADR-0011),
+and v1.6.0 (2026-11-16) covers the rest of the battery for every problem type.
+The scripts were deleted. **Do not write diagnostic SQL or Python here.** If a
+diagnostic is missing, it belongs in triage-pg as an issue or a PR, not in this
+skill.
 
-## When to use
+The authoritative map of diagnostics is triage-pg's `docs/postmodeling.md`.
+How to read each one is in the reading guides at
+`https://ccd-ia.github.io/triage-pg/guides/`.
 
-After `ml-evaluate` has selected a model and the user wants to understand
-its behavior, diagnose errors, assess threshold robustness, and decide
-what to change in the data product or model.
+## Preconditions
 
-## Prerequisites
+1. `uv run triage --version` prints 1.6.0 or later. With an older version, stop
+   and ask the user to upgrade (`uv add triage-pg@latest`). Do not fall back to
+   hand-written SQL.
+2. Database credentials follow the global rule (`PG*` or `DATABASE_URL`).
+   **A `database.yaml` in the working directory outranks the environment.**
+   The CLI logs a WARNING when it does this. Pass `--dbfile` or run from a
+   directory without a `database.yaml` when the environment holds the right
+   database.
+3. You have the ids: the selected `model_id`, its `model_group_id`, the
+   experiment hash, the operating cut (`-p`, e.g. `10_pct` or `100_abs`), and a
+   horizon `H` in the label's duration units for survival.
+   `uv run triage model show MODEL --json` gives the problem type and the
+   group. `uv run triage models HASH -g GROUP` lists the group's models.
 
-- Triage predictions in `results.predictions` (entity_id, as_of_date, score,
-  label_value, rank_abs, rank_pct, model_id)
-- Feature matrices accessible (typically `features.{feature_group}`)
-- Python with scikit-learn, matplotlib, scipy available
+## Step 1: Read the gating table
 
-## Workflow
+```bash
+uv run triage postmodel kinds --json
+```
 
-The skill runs a fixed diagnostic battery given three parameters:
-- `model_id`: which model to diagnose
-- `as_of_date`: which temporal split (or 'all' for aggregated)
-- `threshold_k`: top-k percent defining the intervention capacity
+Every postmodel command, `triage plot` kind and `--kind` of the error tree
+declares the problem types it accepts. A refused command exits 2 and names the
+command that answers the same question for that type. Use that table to choose
+the battery. Do not restate the table in the report.
 
-### Step 1: Read the SQL templates
+## Step 2: Run the battery for the problem type
 
-Read `references/sql_templates.md` for all parameterized queries. These are the
-core diagnostic computations — run them against the Triage database.
+Commands that compute something persist rows to `triage.*`. A second run
+replaces those rows in place (upsert, so re-running is safe). Run each
+diagnostic on the selected model. Run the group-level commands on its group.
+Write every figure as `.png` under `docs/figures/{model_id}/` so the org→PDF
+export can include it.
 
-### Step 2: Read the Python scripts
+### classification
 
-Read `scripts/` for:
-- `error_tree.py` — trains shallow decision tree on TP/FP/FN/TN labels,
-  extracts human-readable rules
-- `visualizations.py` — generates all diagnostic plots
-- `report_generator.py` — assembles org-mode report from SQL results + plots
+| # | Question | Compute / print | Figure |
+|---|---|---|---|
+| 1 | What characterizes the list? | `triage postmodel crosstabs M -p CUT` | `triage plot crosstabs M` |
+| 2 | Precision and recall at every cut | `triage model curve M` | `triage plot curve M` |
+| 3 | How are the scores spread? | `triage model show M` | `triage plot scores M` |
+| 4 | Is the model calibrated? | `triage model show M` (deciles) | `triage plot calibration M` |
+| 5 | Do two models flag the same entities? | `triage postmodel compare M M2 -p CUT --sweep ...` | `triage plot overlap G G2 --sweep ...` |
+| 6 | Where does it fail? | `triage postmodel error-tree M -p CUT --kind all` | `triage plot error-rules M` |
+| 7 | Is any leaf suspiciously right (leakage)? | `triage postmodel error-rules M --suspicious` | `triage plot leaves G` |
+| 8 | Who just missed the list? | `triage postmodel near-miss M -p CUT`, then `crosstabs M --against near-miss` | — |
+| 9 | Typical TP / FP / FN / TN | `triage postmodel prototypes M -p CUT` | — |
+| 10 | Stable over time? | `triage postmodel error-recurrence G` | `triage plot curve-dates G`, `plot recurrence G`, `plot crosstabs-dates G` |
+| 11 | What did the model learn? | `triage postmodel structure M`, `importance G` | `triage plot importance G` |
 
-### Step 3: Run the diagnostic battery
+### regression_ranking (allocation under a budget)
 
-Execute in this order:
-1. **Cross-tabs** (SQL) → razones + p-values per feature
-2. **Precision-Recall-k curve** (SQL + Python viz)
-3. **Score distributions** (SQL + Python viz)
-4. **Calibration** (SQL + Python viz)
-5. **Jaccard between models** (SQL, if comparing multiple model_ids)
-6. **Error tree** (SQL extract → Python tree)
-7. **Near-miss analysis** (SQL)
-8. **Prototype identification** (SQL + Python)
-9. **Temporal stability** (SQL + Python viz, if multiple as_of_dates)
+All the classification rows apply, with "positive" meaning `outcome > 0`. Add:
+`triage plot gains M` (lift@k, captured@k and AUCC are stored metrics),
+`triage postmodel residuals M`, `triage postmodel baseline G` and
+`triage postmodel error-tree M --kind abs-error`.
 
-### Step 4: Assemble report
+### regression (level forecasting)
 
-Run `report_generator.py` to produce an org-mode file with:
-- Summary table of cross-tab razones (sorted by magnitude)
-- Precision-recall-k curve with vertical line at operational k
-- Score distribution histograms (positives vs negatives)
-- Calibration reliability diagram
-- Error tree rules as structured text
-- Near-miss characterization
-- Prototype entities (most typical TP, FP, FN, TN)
-- Temporal stability plot (if applicable)
-- Action items section (pre-populated from error tree findings)
-
-### Step 5: Interpret and recommend
-
-Based on the diagnostic results, generate actionable recommendations in three
-categories:
-- **Data product changes**: feature engineering, label refinement, cohorte changes
-- **Model changes**: algorithm selection, hyperparameters, interaction features
-- **Operational decisions**: threshold selection, program dimensioning, subpopulation handling
-
-## Completion Checklist
-
-- [ ] All 9 diagnostic items from Step 3 executed (or documented why skipped)
-- [ ] Org-mode report generated with all sections populated
-- [ ] All visualizations saved as PNG with proper org image attributes
-- [ ] Cross-tab razones sorted by magnitude in summary table
-- [ ] Error tree rules rendered as structured text
-- [ ] Prototype entities include entity_id and key features for inspection
-- [ ] Action items populated from error tree and near-miss findings
-- [ ] Report saved as `docs/{model_id}-post-model-diagnostic.org`
-
-## Integration with Other Skills
-
-| Related Skill | Relationship |
+| Question | Command |
 |---|---|
-| `ml-evaluate` | **Upstream** — selects the model. pg-post-model diagnoses the selected model. |
-| `ml-formalization` | **Upstream** — defines entity, events, labels, cohorts. |
-| `ml-implement` | **Upstream** — builds the pipeline. pg-post-model queries its output tables. |
-| `org-export` | **Downstream** — exports the diagnostic report to PDF. |
-| `explorable` | **Downstream** — can convert diagnostic findings into interactive document. |
+| Where are the errors: by date, history band, Syntetos–Boylan class, cold start? | `triage postmodel residuals M` (add `--quantiles` for a quantile model) |
+| Systematic over or under forecast? | `triage plot bias M --by date` (also `band`, `sbc`, `cold-start`) |
+| Forecast against outcome | `triage plot forecast-actual M`, `plot forecast-time M`, `plot residuals M` |
+| Does it beat its baseline, and where? | `triage postmodel baseline G` · `plot segments G` · `plot win-consistency G` |
+| Which rows carry the largest errors? | `triage postmodel error-tree M --kind abs-error` (and `beats-baseline`) · `crosstabs M --by abs-error` |
+| Do groups compare on the same rows? | `triage postmodel compare-rows HASH` |
+| Forecast shape and model structure | `triage postmodel structure M` |
 
-## Conventions
+The baseline is the experiment's baseline group (SeasonalNaive and the other
+time-series floors). If the grid has no baseline group, say so in the report as
+a gap. Do not compute a seasonal-naive forecast by hand.
 
-- All SQL uses CTEs, window functions, `ntile()`. No temp tables.
-- Python is type-hinted, uses pathlib, logging. No pandas — use psycopg2 + native.
-- Visualizations use matplotlib with a clean style (no gridlines, muted palette).
-- Output is .org, not .html or .ipynb.
-- Feature names follow Triage conventions: `{feature_group}_{feature_name}_{aggregation}_{time_window}`.
+### survival
 
-## File reference
+```bash
+uv run triage postmodel survival M --horizon H     # risk deciles with KM at H, log-rank, Uno's C, AUC(t), Brier(t), ICI/E50
+uv run triage plot km M -o docs/figures/M/km.png
+uv run triage plot brier M -o docs/figures/M/brier.png
+uv run triage plot survival-calibration M -o docs/figures/M/survival-calibration.png
+uv run triage postmodel error-tree M --kind all --horizon H   # binary at H; rows censored before H dropped
+```
 
-| File | Purpose | When to read |
-|---|---|---|
-| `references/sql_templates.md` | All SQL queries | Always — this is the core |
-| `references/interpretation_guide.md` | How to read each diagnostic | When assembling recommendations |
-| `scripts/error_tree.py` | Decision tree on errors | Step 3, item 6 |
-| `scripts/visualizations.py` | All plots | Step 3, items 2-5, 8-9 |
-| `scripts/report_generator.py` | Org-mode assembly | Step 4 |
-| `assets/report_template.org` | Org-mode skeleton | Step 4 |
+Brier(t) and calibration need an estimator with `predict_survival_function`.
+Without one, the command reports them as unavailable. Say so in the report and
+do not compute them some other way.
 
-## Critical Reminders
+## Step 3: Assemble the report
 
-1. **Read SQL templates first** — `references/sql_templates.md` contains all parameterized queries. Never write SQL from scratch.
-2. **No pandas** — use psycopg2 + native Python. Keep the dependency footprint minimal.
-3. **Output is .org** — not .html, not .ipynb. Follow the user's org-mode conventions.
-4. **All SQL uses CTEs** — no temp tables, no materialized views.
-5. **Report file** — save as `docs/{model_id}-post-model-diagnostic.org`.
+Write `docs/{model_id}-post-model-diagnostic.org`. `pipeline-check` detects
+this name, so keep it. Follow the house org conventions (`org-fix`). Sections:
+
+1. Model identity: group, model type, hyperparameters, train end, problem type, cut, horizon.
+2. One section per diagnostic that was run. Each holds the command that
+   produced it (a named `#+begin_src bash` block), the table from its `--json`
+   output where the command has one, and its figure.
+3. Diagnostics not run, each with the reason: refused for this problem type,
+   no baseline group, no `predict_survival_function`, and so on.
+4. Recommendations in three groups:
+   - **Data product**: features, label definition, cohort. A recurring error
+     rule is a missing feature. A suspicious leaf is a leakage lead. Confirm a
+     leak with `triage check leakage` before you call it one.
+   - **Model**: algorithm, hyperparameters (`triage postmodel sensitivity HASH --param P`), interactions.
+   - **Operations**: the cut (near-miss), capacity, subpopulations that need
+     separate treatment (subsets).
+
+Interpret each diagnostic from the matching triage-pg reading guide. Do not
+work out the reading from first principles.
+
+## Matching the metric to the decision
+
+ml-evaluate refers to this section.
+
+- **Allocation under a fixed budget** (inspection slots, intervention places):
+  rank-aware metrics are primary (precision@k, lift@k, captured@k, ndcg@k,
+  AUCC, Spearman). RMSE and MAE are sanity checks. A model with good RMSE and a flat
+  gains curve is useless for triage.
+- **Level forecasting** (demand, stock, capacity): error size and bias are
+  primary (MAE, RMSE, WAPE, bias), checked against the baseline group. A
+  persistent bias sign compounds every cycle.
+- **Time to event with censoring**: C-index (Uno's C when censoring is heavy),
+  AUC(t) at the intervention horizon, and calibration at the horizon when a
+  probability feeds a decision.
+
+For a non-technical audience, the decile line carries the message: "the top
+10% the model picks have an average outcome 4.2 times the population mean".
+`triage model show` prints it for regression_ranking. `triage postmodel
+survival` prints the KM version.
+
+**Censoring.** A row with `event_observed = false` means no event has been
+observed yet, not that the event will not happen. triage-pg's survival
+diagnostics handle censoring. Never report a raw event fraction at a horizon.
+
+## Not covered by triage-pg
+
+- **Significance tests on crosstabs**: none, by design. The crosstabs describe
+  the list, they do not test hypotheses.
+- **Path B residue** (multi-class, RL or deep-learning models that
+  `ml-implement` built outside triage-pg, logged to `results.*`): the triage-pg
+  commands cannot read them. Report which diagnostics were not possible. Do not
+  rebuild the old battery. Tracked in ccd-ia/triage-pg#84, which also reports
+  that a multi-class estimator in the grid is scored silently as one class.
+
+## Orchestration
+
+For a pg-\*/ml-\* project, the battery runs as a Dagster asset (or a Snakemake
+rule) that calls the CLI commands above and depends on the run that trained
+the model. Each diagnostic is then reproducible. The results already live in
+`triage.*` tables, so the asset only needs to run the commands and write the
+report. See `pipeline-check/references/orchestration-standard.md`. For a
+one-off investigation the commands can run directly. Record them in the
+report's source blocks.
+
+## HTML twin (`--html`, optional)
+
+The org report is the deliverable. On `--html`, also render an `analysis`-mode
+report via `html-report`: one tab per diagnostic group, figures inlined,
+recommendations as the export `prompt`. Write it to
+`/tmp/cc_report_analysis_postmodel-<model>_<ts>.html`. The `triage serve`
+dashboard's model card shows the same panels interactively.
+
+## Completion checklist
+
+- [ ] `triage --version` is 1.6.0 or later, and the database in use is the intended one (no unexpected `database.yaml` WARNING).
+- [ ] Every diagnostic the gating table accepts for this problem type either ran or is listed under "not run" with its reason.
+- [ ] Each section holds its command, its table and its figure (PNG under `docs/figures/{model_id}/`).
+- [ ] Any suspicious leaf has been cross-checked with `triage check leakage`.
+- [ ] Recommendations are filled in for data product, model and operations.
+- [ ] Report saved as `docs/{model_id}-post-model-diagnostic.org`.

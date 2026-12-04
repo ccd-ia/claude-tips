@@ -1,102 +1,118 @@
 # Scheduling & Archival Patterns
 
-## pg_cron Scheduling
+> **Important — read this first.** This document was written when `pg_cron`
+> was the default pipeline scheduler. That guidance is **no longer
+> current**. The pipeline DAG (loading, validation, promotion, archival,
+> ML training, etc.) now lives in **Dagster** (default) or **Snakemake**,
+> with **dbt** as the SQL transformation layer. `pg_cron` is reserved for
+> tiny in-database housekeeping that does not touch external systems.
+>
+> See `../../pipeline-check/references/orchestration-standard.md` for the
+> full contract and the audit checklist. The `pg_cron` patterns below
+> remain valid **only** for the specific housekeeping cases listed — not
+> for pipeline orchestration.
 
-pg_cron runs jobs inside PostgreSQL. No external orchestrator needed for
-linear pipelines.
+## pg_cron Scheduling (housekeeping only)
 
-### Common Patterns
+`pg_cron` is the right tool for tiny in-database tasks that do not leave
+the database: `VACUUM`, `ANALYZE`, `REFRESH MATERIALIZED VIEW` on a single
+view, `REINDEX` on a hot table, purging old rows from an audit table.
+These are things the database can do to itself without depending on
+another system.
+
+### Common Housekeeping Patterns
 
 ```sql
 -- Ensure pg_cron is loaded
 create extension if not exists pg_cron;
 
--- Weekly validation + promotion (Monday 6 AM)
+-- Daily VACUUM + ANALYZE of a hot table (2 AM)
 select cron.schedule(
-    'weekly_validate_contenedores',
-    '0 6 * * 1',
-    $$select contracts.validate_and_promote(
-        'raw.contenedores_latest', 'clean.contenedores', true
-    )$$
-);
-
--- Daily materialized view refresh (2 AM)
-select cron.schedule(
-    'daily_refresh_features',
+    'daily_vacuum_events',
     '0 2 * * *',
-    $$refresh materialized view concurrently features.container_features$$
+    $$vacuum (analyze) events$$
 );
 
--- Monthly column profiling of raw tables (1st of month, 3 AM)
+-- Daily materialized view refresh (non-pipeline — a view the database owns
+-- for its own query planning, e.g., a pre-aggregated monitoring view)
 select cron.schedule(
-    'monthly_profile_raw',
-    '0 3 1 * *',
-    $$select profile_all_raw_tables()$$
+    'daily_refresh_pg_stat_monitoring',
+    '0 3 * * *',
+    $$refresh materialized view concurrently pg_stat_monitoring$$
 );
 
--- Hourly monitoring refresh
+-- Monthly REINDEX of a bloated index
 select cron.schedule(
-    'hourly_monitoring',
-    '0 * * * *',
-    $$select contracts.refresh_monitoring()$$
+    'monthly_reindex_events_pkey',
+    '0 4 1 * *',
+    $$reindex index concurrently events_pkey$$
+);
+
+-- Weekly audit-log purge (retention policy enforcement)
+select cron.schedule(
+    'weekly_audit_purge',
+    '0 5 * * 0',
+    $$delete from audit_log where created_at < now() - interval '90 days'$$
 );
 
 -- List active jobs
 select * from cron.job;
 
 -- Remove a job
-select cron.unschedule('weekly_validate_contenedores');
+select cron.unschedule('daily_vacuum_events');
 ```
 
-### Pipeline Chaining
+### What NOT to schedule with pg_cron
 
-For multi-step pipelines, chain steps within a single function:
+The following belong in Dagster or Snakemake, **not** in `pg_cron`, even if
+you can technically express them with `cron.schedule()`:
 
-```sql
-create or replace function run_weekly_pipeline()
-returns void language plpgsql as $$
-declare
-    v_result record;
-begin
-    -- Step 1: Validate and promote
-    select * into v_result from contracts.validate_and_promote(
-        'raw.contenedores_latest', 'clean.contenedores', true
-    );
+- **Validation + promotion pipelines.** These have dependencies (raw →
+  validated → clean), external observability needs (who owns the failure
+  when validation drops 30% of rows?), retry semantics, and alerting
+  requirements. Dagster/Snakemake handle all of these as first-class
+  concerns.
+- **Feature store refreshes** that downstream consumers depend on. These
+  are pipeline assets with upstream dependencies — put them in Dagster as
+  assets, not in pg_cron.
+- **Monitoring refreshes** that feed external dashboards. The dashboard is
+  an external system; by definition the refresh is not "database
+  housekeeping" anymore.
+- **Any pipeline that chains multiple steps via a plpgsql wrapper
+  function.** If you're writing `run_weekly_pipeline()` as a plpgsql
+  function that orchestrates multiple logical steps, you're reinventing
+  an orchestrator. Move the steps to Dagster assets (or Snakemake rules)
+  and let the orchestrator handle the ordering, failure, and logging.
+- **Anything with external HTTP calls, Python processing, or cross-system
+  coordination.** `pg_cron` cannot leave the database; forcing it to via
+  `plpython3u` or `dblink` creates a maintenance nightmare.
 
-    raise notice 'Validation: % passed, % failed', v_result.rows_passed, v_result.rows_failed;
+### Migrating Legacy `cron.schedule()` Pipeline Jobs
 
-    -- Step 2: Update ontology (if ML project)
-    perform refresh_ontology_from_clean();
+If a project currently has pipeline jobs in `pg_cron` (validation,
+promotion, multi-step plpgsql functions), migrate them to Dagster:
 
-    -- Step 3: Refresh feature store
-    refresh materialized view concurrently features.container_features;
+1. **Inventory** — `select jobname, schedule, command from cron.job;` and
+   classify each entry as "housekeeping" (stays) or "pipeline" (migrates).
+2. **Port the SQL** — every pipeline step becomes a dbt model. The
+   `validate_and_promote()` plpgsql wrapper becomes a dbt model with
+   tests; `refresh_ontology_from_clean()` becomes a dbt model; feature
+   refreshes become dbt models with `materialized='materialized_view'`.
+3. **Wrap in Dagster** — each dbt model becomes a Dagster asset via
+   `dagster-dbt`. Define a `ScheduleDefinition` with the same cron
+   expression, pointing at the selection you want to run at that cadence.
+4. **Unschedule the old jobs** — `select cron.unschedule('weekly_pipeline');`
+   once the Dagster version is running in parallel and producing the same
+   results.
+5. **Keep pg_cron only for the housekeeping patterns shown above.**
 
-    -- Step 4: Log pipeline completion
-    insert into lineage.transform_log
-        (source_table, target_table, transform_description, rows_in, rows_out)
-    values
-        ('raw.contenedores_latest', 'features.*', 'Weekly pipeline run',
-         v_result.rows_passed + v_result.rows_failed, v_result.rows_passed);
-end;
-$$;
+### Why not just keep using pg_cron?
 
-select cron.schedule('weekly_pipeline', '0 6 * * 1', $$select run_weekly_pipeline()$$);
-```
-
-### When to Use Airflow/Prefect Instead
-
-pg_cron is sufficient for:
-- Linear pipelines (A → B → C)
-- Simple scheduling (cron syntax)
-- PostgreSQL-only operations
-
-Introduce Airflow or Prefect when you need:
-- Complex DAG dependencies (fan-out, fan-in, conditional branches)
-- External API calls as pipeline steps
-- Long-running Python ML training jobs
-- Cross-system orchestration (PostgreSQL + S3 + external APIs)
-- Retry logic with exponential backoff
-- Web UI for pipeline monitoring (beyond SQL views)
+The short answer: observability, lineage, and partial reruns. The long
+answer is in the orchestration standard. The one-line summary:
+**pg_cron can tell you WHEN a job ran; it cannot tell you WHY it failed,
+WHAT it depends on, or HOW to rerun just the affected parts.** For
+anything non-trivial, those three questions dominate debugging time.
 
 ## Archival Patterns
 

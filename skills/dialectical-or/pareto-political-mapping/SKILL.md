@@ -1,6 +1,7 @@
 ---
 name: pareto-political-mapping
 description: "Multi-objective optimization as explicit class analysis. Use when the user is doing multi-objective optimization, stakeholder tradeoff analysis, Pareto frontier computation, shadow price interpretation, or any task where competing objectives reflect different stakeholder classes. Also trigger when the user asks about tradeoffs between throughput and employment, efficiency and equity, security and speed, or any other pair of objectives that represent structurally different interests. Covers pymoo workflows, epsilon-constraint methods, constraint-vs-objective auditing, and political mapping of Pareto frontiers."
+effort: high
 ---
 
 # Multi-Objective Optimization as Political Mapping

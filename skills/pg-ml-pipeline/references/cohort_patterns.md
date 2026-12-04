@@ -1,3 +1,9 @@
+> **triage-pg now owns this step** (`cohort_config` in `experiment.yaml` — one
+> `{as_of_date}`-parameterized SELECT; temporal fan-out and materialization
+> happen inside `triage run`). The `ml.cohort` / `ml.temporal_splits` DDL below
+> is the pre-triage-pg hand-rolled substrate, kept for methodology background
+> only — do NOT create these objects in a triage-pg project.
+
 # Cohort Patterns Reference
 
 The cohort defines **who is eligible for prediction at each as-of date**.

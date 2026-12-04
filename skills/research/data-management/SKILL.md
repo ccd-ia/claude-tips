@@ -43,7 +43,9 @@ Every cleaning script should:
    ```python
    print(f"Loaded: {len(df):,} rows")
    df = df.dropna(subset=["muni_id"])
-   print(f"After dropping missing muni_id: {len(df):,} rows ({original - len(df):,} dropped)")
+   print(
+       f"After dropping missing muni_id: {len(df):,} rows ({original - len(df):,} dropped)"
+   )
    ```
 
 3. **Never silently drop observations.** Every sample restriction must be intentional and logged.

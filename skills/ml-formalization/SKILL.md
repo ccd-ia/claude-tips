@@ -1,22 +1,19 @@
 ---
 name: ml-formalization
 description: >
-  Formalize a predictive/ML problem BEFORE any implementation. This is the
-  deliberation step — defining what to predict, for whom, when, and why, before
-  writing code or SQL. Use this skill whenever the user wants to (1) define an ML
-  problem from scratch — entity, event, label, cohort, prediction horizon, temporal
-  structure, (2) classify a problem type — binary classification, regression, early
-  warning, resource prioritization, visit-level, survival, or inspection targeting,
-  (3) reason about label definitions, cohort eligibility, or temporal validation
-  strategy, (4) assess Triage compatibility, (5) produce an org-mode problem
-  definition document for courses, proposals, or handoff to ml-implement. Triggers
-  on "formalize the ML problem", "define the prediction", "what are we predicting",
-  "define the label", "define the cohort", "problem formulation", "problem type",
-  "entity-event structure", "prediction horizon", "label window", "early warning
-  system", "resource prioritization", "inspection targeting", "is this Triage
-  compatible", "before we start building". Do NOT trigger when the user wants to
-  write SQL, generate experiment configs, train models, or evaluate results — those
-  are pg-ml-pipeline or ml-implement tasks. This skill produces a DOCUMENT, not code.
+  Formalize a predictive/ML problem BEFORE implementation, as an org-mode
+  problem-definition DOCUMENT (for courses, proposals or handoff to
+  ml-implement): entity, event, label, cohort, prediction horizon and temporal
+  validation; problem type (binary classification, regression, early warning,
+  resource prioritization, visit-level, survival, inspection targeting); the
+  mapping onto a triage-pg experiment.yaml. Triggers on "formalize the ML
+  problem", "define the prediction", "what are we predicting", "define the
+  label", "define the cohort", "problem formulation", "problem type",
+  "entity-event structure", "prediction horizon", "label window", "early
+  warning system", "resource prioritization", "inspection targeting", "how
+  does this map to triage-pg", "before we start building". Not for writing
+  SQL, generating configs, training or evaluating (pg-ml-pipeline,
+  ml-implement).
 effort: high
 ---
 
@@ -26,9 +23,26 @@ Produce a rigorous problem formulation document in org-mode — the ML equivalen
 of `/or-formalization`. This document defines the *what*, *who*, *when*, and *how*
 of a prediction problem **before** any code is written.
 
+This skill has two layers. The **methodology** (entity/event/label/cohort/temporal
+validity/base rates below) is engine-agnostic — it is the durable, teachable core
+and binds to no framework. The **operationalization** step (§10) maps that
+methodology onto our current substrate, triage-pg.
+
 The output feeds into either:
-- `pg-ml-pipeline` (if data is already in PostgreSQL)
-- `ml-implement` (for Triage or custom implementation)
+- `pg-ml-pipeline` (author the cohort/label SQL + `feature_config` for triage-pg)
+- `ml-implement` (drives triage-pg — or a custom sklearn/lifelines path for the
+  residue: multi-class, reinforcement learning, deep learning)
+
+> **Explore before you commit the label/cohort.** Once entities/events exist
+> and a draft cohort/label is materialized, run the `eda` skill — it plots the
+> entity/event/outcome/label and **base-rate-over-time** profile. Its findings
+> (regime changes, label maturity, base-rate drift, leakage suspects) directly
+> set this document's temporal-validation strategy and baseline numbers. The
+> baselines you define below are exactly the reference lines `eda` draws.
+
+## Pipeline Orchestration (downstream constraint)
+
+This skill produces a formulation document (not code). The downstream implementation skills (`pg-ml-pipeline`, `ml-implement`) will wrap the training / evaluation pipeline in **Dagster** (default) or **Snakemake**, with **dbt** for any SQL feature engineering. For a triage-pg run this means wrapping the single `triage run` invocation as one Dagster op. When writing the formulation, prefer vocabulary that maps cleanly onto dbt models (entities → sources, events → staging, labels/features → marts) so the translation is mechanical. See `pipeline-check/references/orchestration-standard.md`.
 
 ## Output Structure
 
@@ -43,7 +57,7 @@ Produce the formulation in this order:
 7. **Temporal Validation Strategy** — How to split, how often to update
 8. **Operational Integration** — Who acts on predictions, what action, at what capacity
 9. **Bias and Fairness Audit Plan** — Protected attributes, reference groups, metrics
-10. **Triage Compatibility Assessment** — Can this run on Triage? (see references)
+10. **Operationalization** — map the formulation onto a triage-pg `experiment.yaml` (see references)
 
 ## Problem Type Classification
 
@@ -54,52 +68,59 @@ evaluation metrics, and implementation path.
 - **Label**: 0/1 within a time window
 - **Metrics**: precision@k%, recall@k%, AUC-ROC
 - **Example**: Will this container be held for extended inspection within 7 days?
-- **Triage compatible**: Yes
+- **triage-pg**: native — `problem_type: classification`
 
 ### Early Warning System
 - **Label**: 0/1 — event occurs within prediction horizon
 - **Metrics**: precision@k% with lead time, detection rate
 - **Key difference from classification**: emphasis on *lead time* (how far in advance)
 - **Example**: Will this facility have a critical violation in the next 6 months?
-- **Triage compatible**: Yes (binary classification with long label window)
+- **triage-pg**: native — `classification` (long label window), tagged
+  `task_framing: early_warning`
 
 ### Resource Prioritization / Inspection Targeting
 - **Label**: 0/1 or severity score
 - **Metrics**: precision@k% where k = inspection capacity, lift over random
 - **Key difference**: hard capacity constraint — can only inspect top N
 - **Example**: Which 100 facilities should we inspect this month?
-- **Triage compatible**: Yes
+- **triage-pg**: native — `classification` / `regression_ranking` (precision@k,
+  k = capacity), tagged `task_framing: resource_prioritization`
 
 ### Visit-Level Prediction
 - **Label**: outcome of a specific visit/interaction (not entity-level)
 - **Metrics**: precision@k%, but entity = visit, not person/facility
 - **Key difference**: entity is the *visit*, not the person/facility
 - **Example**: Will this inspection visit find a violation?
-- **Triage compatible**: Yes (entity = visit)
+- **triage-pg**: native — `classification` (entity = visit), tagged
+  `task_framing: visit_level`
 
 ### Regression
 - **Label**: continuous value within time window
-- **Metrics**: RMSE, MAE, R², quantile loss
+- **Metrics**: RMSE, MAE, R², quantile loss (`pinball@τ` — a loss, computed
+  in-PG; defaults τ = 0.5 / 0.8 / 0.95)
 - **Example**: How many days until this container clears customs?
-- **Triage compatible**: No — requires custom implementation (sklearn pipeline)
+- **triage-pg**: native — `problem_type: regression` (score the level) or
+  `regression_ranking` (rank by predicted value — the primary continuous path)
 
 ### Multi-class Classification
 - **Label**: one of K categories
 - **Metrics**: macro/micro F1, per-class precision/recall
 - **Example**: What type of violation will be found?
-- **Triage compatible**: No — requires custom implementation
+- **triage-pg**: residue — not a triage-pg `problem_type`; custom sklearn (one-vs-rest)
 
 ### Survival / Time-to-Event
 - **Label**: time until event (possibly right-censored)
-- **Metrics**: concordance index, Brier score, calibration
+- **Metrics**: concordance index (computed in-PG), Brier score, calibration
 - **Example**: When will this equipment fail?
-- **Triage compatible**: No — requires lifelines or custom implementation
+- **triage-pg**: native — `problem_type: survival` (survival-ready labels;
+  scikit-survival estimators via the `survival` extra — fully runnable, not a
+  future bolt-on)
 
 ### Reinforcement Learning
 - **Label**: reward signal from environment
 - **Metrics**: cumulative reward, regret
 - **Example**: Optimal inspection routing policy
-- **Triage compatible**: No — requires RL framework
+- **triage-pg**: residue — custom RL framework (outside triage-pg)
 
 ## Org-mode Output Format
 
@@ -112,8 +133,8 @@ evaluation metrics, and implementation path.
 ** Problem Type
 
 - Type: [Binary Classification | Early Warning | Resource Prioritization | Visit-Level | Regression | Multi-class | Survival | RL]
-- Triage compatible: [Yes/No]
-- If No, implementation path: [sklearn pipeline | lifelines | custom RL | ...]
+- triage-pg: [native (problem_type: classification|regression|survival) | residue (custom)]
+- If residue (multi-class | RL | deep learning), implementation path: [sklearn | custom RL | ...]
 
 ** Entity-Event Framework
 
@@ -252,24 +273,40 @@ source of deployed model failure.
 *** Mitigation strategy
 [How will bias be addressed if detected: threshold adjustment, feature removal, post-processing]
 
-** Triage Compatibility Assessment
+** Operationalization (triage-pg experiment.yaml)
 
-*** Compatible: [Yes/No]
-*** Reason: [binary classification with temporal structure / regression not supported / etc.]
-*** If yes:
-- Entity maps to: [triage entity_id]
-- Event maps to: [triage outcome]
-- Label maps to: [triage label config]
-- Temporal config maps to: [timechop parameters]
-*** If no:
-- Alternative framework: [sklearn pipeline / lifelines / custom]
-- What Triage elements to preserve: [temporal CV, collate, evaluation at k%]
+*** triage-pg native: [Yes/No]   (No only for multi-class, RL, deep learning)
+*** If native — map to the experiment.yaml blocks (see references/experiment-mapping.md):
+- Problem type        → =problem_type= (classification | regression_ranking | regression | survival)
+- Problem framing     → =task_framing= (early_warning | resource_prioritization | visit_level)
+- Temporal structure  → =temporal_config= (decision point, horizon, label window, update frequency)
+- Cohort definition   → =cohort_config= (name + SQL with the ={as_of_date}= placeholder)
+- Label definition    → =label_config= (name + SQL with ={as_of_date}= / ={label_timespan}=)
+- Feature families    → =feature_config= (the featurizer ER-graph — see =featurizer-dfs=)
+- Model grid          → =grid_config= (sklearn class-path → hyperparameter lists)
+- Baselines           → =grid_config= floor entries (the baseline catalog: =sklearn.dummy.*=,
+  =triage.component.catwalk.baselines.*=; time-series floors also need the
+  =history_query= / =target_history_lags= target-history keys)
+- Sources / imputation → =sources= (version-pinned) / =imputation_config= (fit-free vs fit-based)
+*** If residue (custom):
+- Alternative framework: [sklearn pipeline / custom RL / deep learning]
+- What to preserve from this methodology: temporal CV, precision@k evaluation, the
+  cohort/label discipline, the bias audit.
 ```
 
 ## Baselines
 
 Every formalization MUST include baselines. These are the "without ML" benchmarks
 that the model must beat to justify deployment.
+
+These are not prose-only: each one maps to a runnable `grid_config` entry from
+triage-pg's baseline catalog (`sklearn.dummy.DummyClassifier` /
+`DummyRegressor` for the prior, `BaselineRankMultiFeature` / `LinearRanker` /
+`SimpleThresholder` for expert heuristics, the `baselines.timeseries` /
+`baselines.survival` floors for forecasting and time-to-event), so the floor
+lands on the same leaderboard as the models. `pg-ml-pipeline` and
+`ml-implement` own putting them in the grid; this document decides *which*
+floors are worth running.
 
 ```org
 ** Baselines
@@ -352,6 +389,7 @@ Plan which algorithms and hyperparameter grids to try. Track status as experimen
 
 | Algorithm | Hyperparameter Grid | Status |
 |-----------+---------------------+--------|
+| Baseline (floor) | e.g. DummyClassifier: strategy: [prior]; BaselineRankMultiFeature: rules | Planned |
 | DT | criterion: gini, splitter: best, max_depth: [1,2,5,None], min_sample_split: 10 | Planned |
 | RF | n_estimators: [100,500,1000], max_depth: [5,10,None], min_samples_split: [10,25] | Planned |
 | ET | n_estimators: [100,500,1000], max_depth: [5,10,None], criterion: [gini,entropy] | Planned |
@@ -361,6 +399,11 @@ Plan which algorithms and hyperparameter grids to try. Track status as experimen
 Status values: Planned → Running → Completed → Failed
 ```
 
+The `grid_config` block of the triage-pg `experiment.yaml` takes these as sklearn
+class-paths → hyperparameter lists; keep this table aligned with it. The
+baseline row is mandatory — a grid without its floor cannot answer "does the
+ML earn its complexity?"
+
 ## Critical Reminders
 
 - **Formalize before implementing.** This document must exist before `pg-ml-pipeline` or `ml-implement` begins.
@@ -369,5 +412,6 @@ Status values: Planned → Running → Completed → Failed
 - **Capacity constraints matter more than accuracy.** If you can only inspect 100 facilities/month, precision@100 is the metric, not AUC.
 - **Time horizon shapes everything.** A 7-day horizon and a 6-month horizon are fundamentally different problems even with the same entity and event.
 - **Knowledge date vs occurred date.** Features use knowledge_date (when system learned). Labels use occurred_at (when it happened). This asymmetry simulates deployment.
+- **Methodology is engine-agnostic; operationalization is triage-pg.** Keep §1–9 portable (teachable without triage-pg); bind only §10 to the substrate.
 - Reference `references/problem-types.md` for detailed examples per problem type
-- Reference `references/triage-compatibility.md` for Triage assessment checklist
+- Reference `references/experiment-mapping.md` for the triage-pg `experiment.yaml` block mapping

@@ -4,9 +4,12 @@ Generate pipeline artifacts from a domain model org-mode file.
 
 Reads the structured domain_model.org and produces:
 - ontology_scaffold.sql  — CREATE TABLE statements for entities and events
-- experiment_config.yaml — pre-filled ML experiment config
 - etl_mapping_template.org — blank ETL mapping ready for partner data
 - dashboard_spec.yaml — KPI and chart definitions
+
+and appends a greenfield-seed appendix (candidate cohort/label/feature blocks)
+to the domain_model.org itself — raw material for the ml-formalization skill,
+NOT a runnable config. See docs/adr/0001-triage-pg-as-ml-substrate.md.
 
 Usage:
     python3 domain_to_pipeline.py \
@@ -177,61 +180,54 @@ def generate_ontology_sql(content: str) -> str:
     return "\n".join(sql_lines)
 
 
-def generate_experiment_config(content: str) -> dict:
-    """Generate experiment config YAML from domain model."""
-    config = {
-        "metadata": {
-            "generated_from": "domain_model.org",
-            "generated_at": datetime.now().isoformat(),
-            "status": "pre-data scaffold — review and fill parameters when data arrives",
-        },
-        "problem_definition": {},
-        "temporal_config": {
-            "first_as_of_date": "TBD",
-            "last_as_of_date": "TBD",
-            "model_update_frequency": "3 months",
-            "training_histories": ["2 years", "all"],
-            "label_timespan": "TBD",
-            "test_duration": "3 months",
-        },
-        "cohort": {"query": "TBD — fill when data arrives"},
-        "label_definitions": [],
-        "feature_groups": [],
-        "evaluation": {
-            "metrics": [
-                {"precision_at_pct": [1, 5, 10, 25]},
-                {"recall_at_pct": [1, 5, 10, 25]},
-                "auc_roc",
-            ],
-            "bias_audit": {"subgroup_columns": [], "metrics": []},
-        },
-    }
+SEED_HEADING = "* Appendix: Greenfield-seed (candidate ML config)"
 
-    # Extract decisions for as-of date and capacity
+
+def generate_greenfield_seed(content: str) -> str:
+    """Generate a greenfield-seed org APPENDIX from the domain model.
+
+    This is *raw material* for the ml-formalization skill, NOT a runnable
+    config. ml-formalization lifts these candidates into a greenfield-format
+    config (any path; `triage run` takes it as a positional argument). Emitting
+    a standalone yaml here would re-create the two-owner problem the triage-pg
+    retarget removed — the operational layer is owned by ml-formalization +
+    triage-pg, never by the domain model. See ADR
+    docs/adr/0001-triage-pg-as-ml-substrate.md.
+
+    Returns an org section (string) to be appended to domain_model.org.
+    """
+    # Derive a problem_type hint from decisions / objective.
+    problem_hint = "ranking | binary_classification"
+    decision_note = ""
     decision_tables = extract_tables_from_section(content, "Decisions")
     if decision_tables:
         for row in decision_tables[0]:
             decision = row.get("Decision", "").strip()
             capacity = row.get("Capacity", "").strip()
-            if decision and capacity:
-                config["problem_definition"]["decision"] = decision
-                config["problem_definition"]["capacity_constraint"] = capacity
+            if decision:
+                decision_note = decision
+                # A capacity constraint is the classic signal for a ranking /
+                # top-k prioritization problem.
+                if capacity:
+                    problem_hint = (
+                        "ranking  # capacity constraint -> top-k prioritization"
+                    )
+                break
+    objective = extract_section(content, "Chosen operational objective")
+    objective_note = objective.strip().splitlines()[0] if objective else ""
 
-    # Extract objectives
-    objectives_section = extract_section(content, "Chosen operational objective")
-    if objectives_section:
-        config["problem_definition"]["objective"] = objectives_section.strip()
-
-    # Extract entity types for feature groups
+    # Cohort entity: the first primary entity type.
+    entity_type = ""
     entity_tables = extract_tables_from_section(content, "Primary Entities")
     if entity_tables:
         for row in entity_tables[0]:
             etype = row.get("Entity Type", "").strip()
             if etype:
-                config["problem_definition"]["entity_type"] = etype
+                entity_type = etype
                 break
 
-    # Extract event types for feature groups
+    # Feature candidates: the event types from the Event Catalog.
+    event_types: list[str] = []
     event_tables = extract_tables_from_section(content, "Event Catalog")
     if event_tables:
         event_types = [
@@ -239,46 +235,77 @@ def generate_experiment_config(content: str) -> dict:
             for r in event_tables[0]
             if r.get("Event Type", "").strip()
         ]
-        if event_types:
-            config["feature_groups"].append(
-                {
-                    "prefix": "event_counts",
-                    "from_events": event_types,
-                    "aggregations": ["count"],
-                    "intervals": ["30d", "90d", "180d", "1y", "all"],
-                }
-            )
-            config["feature_groups"].append(
-                {
-                    "prefix": "recency",
-                    "from_events": event_types,
-                    "aggregations": ["days_since"],
-                }
-            )
 
-    # Extract fairness constraints
-    fairness_section = extract_section(content, "Fairness constraints")
-    if fairness_section:
-        config["evaluation"]["bias_audit"]["description"] = fairness_section.strip()
+    fairness = extract_section(content, "Fairness constraints")
 
-    # Extract expected distributions for validation
-    dist_tables = extract_tables_from_section(content, "Expected Distributions")
-    if dist_tables:
-        config["expected_distributions"] = []
-        for row in dist_tables[0]:
-            quantity = row.get("Quantity", "").strip()
-            dist = row.get("Distribution", "").strip()
-            params = row.get("Rough Parameters", "").strip()
-            if quantity:
-                config["expected_distributions"].append(
-                    {
-                        "quantity": quantity,
-                        "distribution": dist,
-                        "parameters": params,
-                    }
-                )
+    entity_label = entity_type or "<entity>"
+    events_label = ", ".join(event_types) if event_types else "<event types>"
+    lines = [
+        SEED_HEADING,
+        "  :PROPERTIES:",
+        "  :SEED: greenfield",
+        "  :END:",
+        "",
+        "  *Raw material for =ml-formalization= — not a runnable config.*",
+        "  =ml-formalization= lifts these candidates into a greenfield-format",
+        "  config (any path; =triage run= takes it as a positional argument).",
+        "  Do NOT point =triage run= at this file, and do NOT treat this block",
+        "  as a second source of truth for the operational layer.",
+        "",
+        "  #+name: greenfield-seed-candidate",
+        "  #+begin_src yaml :eval never :exports code",
+        "  # Candidate blocks derived from the domain model.",
+        "  # Review and fill the TBDs when partner data arrives.",
+        f"  problem_type: {problem_hint}",
+    ]
+    if decision_note:
+        lines.append(f"  #   decision:  {decision_note}")
+    if objective_note:
+        lines.append(f"  #   objective: {objective_note}")
+    lines += [
+        "  cohort_config:",
+        f"    # who is scored, as of each date (entity: {entity_label})",
+        "    query: |",
+        "      -- TBD when data arrives",
+        "  label_config:",
+        "    # the forward-looking target (realized outcome of the decision)",
+        "    query: |",
+        "      -- TBD when data arrives",
+        "    include_missing_labels_in_train_as: false",
+        "  # feature candidates (from the Event Catalog):",
+        f"  #   event_counts over [30d, 90d, 180d, 1y, all] of: {events_label}",
+        f"  #   recency (days_since) per event type: {events_label}",
+    ]
+    if fairness:
+        first = fairness.strip().splitlines()[0]
+        lines.append(f"  # bias audit / fairness constraint: {first}")
+    lines += ["  #+end_src", ""]
+    return "\n".join(lines)
 
-    return config
+
+def append_greenfield_seed(domain_model_path: Path, seed: str) -> None:
+    """Idempotently (re)write the greenfield-seed appendix in domain_model.org.
+
+    If the appendix already exists, its own section is excised in place (from
+    the seed heading up to the next top-level ``* `` heading, or EOF) and the
+    fresh block is re-inserted at the same spot; otherwise it is appended at the
+    end. Bounding the strip to the appendix's own section means a re-run never
+    clobbers a following section (e.g. Changelog) even if the appendix isn't
+    last.
+    """
+    text = domain_model_path.read_text()
+    idx = text.find(SEED_HEADING)
+    if idx != -1:
+        rest = text[idx + len(SEED_HEADING) :]
+        nxt = re.search(r"\n\* ", rest)
+        end = idx + len(SEED_HEADING) + nxt.start() + 1 if nxt else len(text)
+        head, tail = text[:idx].rstrip() + "\n", text[end:]
+        block = seed if tail else seed.rstrip() + "\n"
+        domain_model_path.write_text(head + "\n" + block + tail)
+        return
+    if not text.endswith("\n"):
+        text += "\n"
+    domain_model_path.write_text(text + "\n" + seed.rstrip() + "\n")
 
 
 def generate_etl_template(content: str) -> str:
@@ -709,19 +736,12 @@ def main():
         f.write(sql)
     print(f"Generated: {sql_path}")
 
-    # Generate experiment config
-    config = generate_experiment_config(content)
-    yaml_path = output_dir / "experiment_config.yaml"
-    with open(yaml_path, "w") as f:
-        yaml.dump(
-            config,
-            f,
-            default_flow_style=False,
-            sort_keys=False,
-            allow_unicode=True,
-            width=100,
-        )
-    print(f"Generated: {yaml_path}")
+    # Append the greenfield-seed appendix to the domain model itself. This is
+    # raw material for ml-formalization, NOT a standalone config (which would
+    # re-create the two-owner problem the triage-pg retarget removed).
+    seed = generate_greenfield_seed(content)
+    append_greenfield_seed(Path(args.domain_model), seed)
+    print(f"Appended: greenfield-seed appendix -> {args.domain_model}")
 
     # Generate ETL mapping template
     etl = generate_etl_template(content)

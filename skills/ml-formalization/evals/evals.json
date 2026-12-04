@@ -4,7 +4,7 @@
   {"query": "Is this a classification or regression problem? How do we define the cohort and label window?", "should_trigger": true},
   {"query": "We need to figure out the prediction horizon and temporal structure before building the pipeline", "should_trigger": true},
   {"query": "Define the problem formulation for an early warning system for facility safety violations", "should_trigger": true},
-  {"query": "What should be the entity-event structure for this student dropout prediction? Is it Triage-compatible?", "should_trigger": true},
+  {"query": "What should be the entity-event structure for this student dropout prediction? How does it map to triage-pg?", "should_trigger": true},
   {"query": "Help me write up the ML problem definition in org-mode — I need to think through the label carefully", "should_trigger": true},
   {"query": "We're doing resource prioritization for restaurant inspections — formalize the problem type and cohort", "should_trigger": true},
   {"query": "Before we start building, I want to document: who are we predicting about, what event, what time horizon, what action", "should_trigger": true},
@@ -12,11 +12,11 @@
   {"query": "Train a random forest on this dataset and show me the feature importance", "should_trigger": false},
   {"query": "Set up the PostgreSQL schemas for the ML pipeline with ontology tables", "should_trigger": false},
   {"query": "Write the optimization model for vehicle routing with capacity constraints", "should_trigger": false},
-  {"query": "Generate the Triage experiment config YAML from these parameters", "should_trigger": false},
+  {"query": "Generate the triage-pg experiment.yaml config from these parameters", "should_trigger": false},
   {"query": "Run the feature matrix build script and check for null values", "should_trigger": false},
   {"query": "Create a confusion matrix visualization comparing the three models", "should_trigger": false},
   {"query": "What's the precision@10% across temporal splits for model group 5?", "should_trigger": false},
   {"query": "Build the cohort SQL query that filters entities by arrival date", "should_trigger": false},
-  {"query": "Set up temporal cross-validation splits in Python using timechop", "should_trigger": false},
+  {"query": "Set up temporal cross-validation splits in Python code", "should_trigger": false},
   {"query": "Define the mathematical objective function min sum c_ij x_ij", "should_trigger": false}
 ]

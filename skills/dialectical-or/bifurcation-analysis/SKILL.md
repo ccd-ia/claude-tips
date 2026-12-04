@@ -1,6 +1,7 @@
 ---
 name: bifurcation-analysis
 description: "Bifurcation and catastrophe theory as crisis mapping for SoS design. Use when the user is analyzing regime transitions, tipping points, system fragility, congestion collapse, threshold effects, hysteresis, or any situation where gradual quantitative change may produce sudden qualitative transformation. Also trigger for nonlinear dynamics analysis, DES parameter sweeps exploring regime boundaries, stability analysis, or when the user asks 'at what point does the system break?' Covers fold/cusp/Hopf bifurcations, continuation methods (PyDSTool, AUTO), numerical bifurcation via simulation, and political risk interpretation of regime boundaries."
+effort: high
 ---
 
 # Bifurcation Analysis as Crisis Mapping

@@ -1,3 +1,5 @@
+> **triage-pg now owns this step** (temporal_config). Kept for methodology background.
+
 # Temporal Cross-Validation Reference
 
 ## Why Not Random Splits?
@@ -116,7 +118,7 @@ training_histories:
   - "all"        # everything available
 ```
 
-Each history length creates a separate model in `results.model_registry`,
+Each history length creates a separate model group in `triage.model_groups`,
 enabling direct comparison of performance across history lengths.
 
 ## Common Mistakes

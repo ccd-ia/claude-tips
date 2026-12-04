@@ -1,6 +1,7 @@
 ---
 name: vsm-institutional
 description: "Viable System Model as institutional design and governance analysis tool. Use when the user is designing governance structures, analyzing institutional pathologies, mapping regulatory architecture, working on corridor/port/agency coordination, or diagnosing why organizations fail to adapt. Also trigger when the user mentions S1-S5, variety attenuation/amplification, requisite variety, cybernetic regulation, Beer, Cybersyn, or when discussing who controls information flows, who sets policy, or why coordination fails in multi-agency systems. Covers recursive VSM decomposition, variety analysis, class mapping of regulatory functions, pathology diagnosis, and institutional redesign proposals."
+effort: high
 ---
 
 # VSM as Institutional Design

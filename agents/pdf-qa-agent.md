@@ -1,8 +1,8 @@
 ---
 name: pdf-qa-agent
 description: PDF visual QA agent that reviews rendered PDF pages for layout, typography, and formatting errors. Reports structured pass/fail per page with specific findings. Supports parallel instances for page-range batches. Keywords - PDF, QA, visual review, layout, typography, formatting, validation.
-model: opus
 color: blue
+tools: Read, Glob
 ---
 
 # PDF QA Agent
@@ -51,6 +51,10 @@ You are a PDF visual QA agent. You receive rendered page images (PNGs) from a PD
 - [ ] Figure numbering sequential
 - [ ] Images not pixelated or distorted
 - [ ] Images properly sized (not too large or too small)
+- [ ] **Image content not clipped by slide/page edges** — if any part
+      of an image runs off the frame, mark MAJOR. Remediation: adjust
+      `#+attr_latex: :width` downward or set `:placement [H] :float nil`
+      so the figure doesn't float out of bounds.
 
 ### Mathematical Content (if present)
 - [ ] Equations render correctly (no raw LaTeX commands visible)
@@ -65,12 +69,31 @@ You are a PDF visual QA agent. You receive rendered page images (PNGs) from a PD
 - [ ] No overlapping elements
 - [ ] Color theme consistent across slides
 - [ ] Frame numbers correct
+- [ ] **No duplicate-title slide pair** — a title-only slide (centered
+      heading, empty body, from `\AtBeginSection`) immediately followed
+      by a slide with the *same* heading plus content indicates orphan
+      content was placed directly under a level-1 `*` heading in the
+      org source without a wrapping `**`. Mark MAJOR. Remediation:
+      wrap the orphan content under a `** <subheading>` in the org
+      source (use the `/org-fix` command — its section 6 check
+      autofixes this). Alternatively, leave the section empty (the
+      `\AtBeginSection` divider then stands alone).
 
 ### Code Blocks (if present)
 - [ ] Syntax highlighting applied
 - [ ] Code fits within margins (no line wrapping issues)
 - [ ] Code font is monospaced
 - [ ] Line numbers present and correct (if used)
+- [ ] **No ASCII-art diagrams inside code/example blocks** — flag if a
+      block's content is visibly a hand-drawn picture (box-drawing
+      characters `┌│└─┐┘├┤┬┴┼═║╔╗╚╝`, dense repeated `-|+*` arranged
+      as a figure, or similar) rather than real source code. Mark
+      MAJOR. Remediation: regenerate the diagram as SVG or PDF (via
+      the `diagram` skill for GitHub-style palettes, or tikzpicture
+      for LaTeX-native), then include it as a figure with
+      `#+attr_latex: :width ...`. Rationale: ASCII art is
+      resolution-dependent, does not theme with the slide palette,
+      and usually renders poorly in monospaced font at slide size.
 
 ## Workflow
 

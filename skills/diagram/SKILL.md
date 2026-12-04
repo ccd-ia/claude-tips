@@ -1,21 +1,18 @@
 ---
 name: diagram
 description: >
-  Generate standalone SVG diagram files using the project's dark/light diagram
-  templates (GitHub-style palette, animations, glow effects). Use this skill
-  whenever the user wants a visual representation of systems, processes, or
-  architectures as an SVG file — including architecture diagrams, flow charts,
-  data pipeline visualizations, state machines, radial dependency maps, system
-  overviews, comparison diagrams, or sequence diagrams. Also use when creating
-  visuals for README files, presentation slides, or documentation. Triggers on
-  "draw a diagram", "create a diagram", "architecture diagram", "flow chart",
-  "state machine", "system diagram", "visualize this", "make a visual", "SVG
-  diagram", "diagram for the README", "diagram for slides", "show how the
-  components connect", "visual overview", or any request to create a diagram or
-  visual representation of systems/processes/architectures. Do NOT trigger for
-  matplotlib/plotly charts, PDF generation, PlantUML/mermaid diagrams, or
-  PowerPoint/beamer slides — those have their own skills. This skill produces
-  SVG FILES using the project's template palette, not code or chart libraries.
+  Generate standalone SVG diagram files with the project's dark/light
+  templates: architecture diagrams, flow charts, data pipelines, state
+  machines, radial dependency maps, system overviews, comparison and sequence
+  diagrams, including visuals for READMEs, slides and docs. Routes by diagram
+  shape (graphviz/mermaid/plantuml layout, hand-authored radial hubs and
+  matrices), so no tool name is needed. Triggers on "draw a diagram", "create
+  a diagram", "architecture diagram", "flow chart", "state machine", "system
+  diagram", "visualize this", "make a visual", "SVG diagram", "diagram for the
+  README", "diagram for slides", "show how the components connect", "visual
+  overview". Not for matplotlib/plotly charts, PDF generation, or
+  PowerPoint/beamer slides; use the `mermaid` or `d2` skills only when the
+  user wants that tool's source as the deliverable.
 user-invocable: true
 effort: medium
 ---
@@ -25,6 +22,44 @@ effort: medium
 ## Overview
 
 Generate consistent, styled SVG diagrams using the project's dark/light templates. Diagrams follow GitHub's visual language with animations, glow effects, and a curated color palette. All output is standalone `.svg` files -- never inline SVG in markdown.
+
+## Layout first, style second (START HERE)
+
+**If the diagram is nodes and relationships, a layout engine places it — you do not.**
+
+Hand-placed coordinates work fine for a straight chain and fail on anything with
+a curve, a back-edge, or an annotation: the arrow ends in empty space, attached
+to nothing, and the source looks perfectly reasonable. Declaring `a -> b` and
+letting `dot` compute where the edge meets each shape removes that entire class
+of error — there is no coordinate left to get wrong.
+
+So the pipeline is two steps, not one:
+
+```
+1. LAYOUT   dot / mmdc computes geometry from a declared graph  →  plain .svg
+2. STYLE    apply the template palette, defs, and any annotation  →  house .svg
+3. VERIFY   render to PNG and LOOK at it (see the gate below)
+```
+
+| Diagram shape | Step 1 |
+|---|---|
+| Flow, pipeline, architecture, dependency, ER, state | `dot` (`rankdir=LR` for pipelines) |
+| Sequence, gantt | `mmdc` |
+| UML class / component / deployment | `plantuml` |
+| **Radial hub, comparison matrix, poster-like composition** | **hand-authored — no engine gives you this layout** |
+
+Keep the `.dot` / `.mmd` source beside the `.svg` and commit both: the next
+revision becomes a one-line edit to a text file that diffs in git, instead of
+hunting for coordinates in generated markup.
+
+Recipes — back-edges, self-loops, clusters, ports, rank alignment, and how to
+restyle engine output into the house look — are in
+`references/layout-engines.md`. Read it before authoring anything with an edge
+in it.
+
+**The one rule that survives whichever path you take**: an arrow must terminate
+on a declared shape. If you are typing an arrowhead's x/y by hand, the diagram
+belongs in step 1.
 
 ## Theme Selection
 
@@ -119,20 +154,100 @@ Follow these conventions for all diagrams:
 - **Rounded corners**: `rx="12"` on rectangular nodes. `rx="27"` on state machine pill shapes.
 - **Stroke width**: `2px` for node borders, `1.5px` for connection lines, `2.5px` for emphasized hub centers.
 - **Text sizes**: `18px` for diagram titles, `14-15px` for node labels, `12px` for satellite/secondary labels, `11px` for transition annotations, `13px` for section headers.
-- **Animations**: Include CSS `@keyframes fadeIn` with staggered classes `.fade1` through `.fade5` (0.1s to 0.9s delay). Add `packetMove` animations for data flow diagrams. Add `pulse` animation for live/active indicators.
+- **Animations**: Include CSS `@keyframes fadeIn` with staggered classes `.fade1` through `.fade5` (0.1s to 0.9s delay). Add `packetMove` animations for data flow diagrams. Add `pulse` animation for live/active indicators. **Animation must never gate visibility — see "Headless Renderer Compliance" below.**
 - **Glow effect**: Apply `filter="url(#glow)"` on animated elements and `filter="url(#glowSubtle)"` on connection lines.
 - **Drop shadow**: Apply `filter="url(#dropShadow)"` on node groups.
 - **Layering**: Draw connections before (behind) nodes. Wrap each node in a `<g>` with its fade class and filter.
 
+## Headless Renderer Compliance (MANDATORY)
+
+Diagrams must render identically in headless renderers (`rsvg-convert`, ImageMagick `convert`, librsvg-based PDF embedding) and in browsers. Headless renderers do **not** execute CSS animations; whatever the *initial* state of the element is, that's what gets rasterized. If a diagram uses `animation` to *reveal* elements (e.g. via opacity), the headless render shows nothing.
+
+### Forbidden patterns
+
+- `animation: fadeIn 0.6s ease-out forwards;` combined with `@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }` — element starts at `opacity: 0` and only becomes visible after the animation runs. Headless renderers never run the animation; the element stays invisible. **This is what shipped broken in dfd-wave-1.5.svg.**
+- `animation-fill-mode: both;` or `forwards;` on any rule whose `from` / `0%` keyframe has `opacity: 0`, `visibility: hidden`, `display: none`, or `transform: scale(0)`.
+- Any CSS class whose visibility depends on animation completion.
+
+### Correct pattern (animation as decoration, not visibility)
+
+```css
+/* Set static visibility on the element itself */
+.fade1, .fade2, .fade3, .fade4, .fade5 { opacity: 1; }
+
+/* Animation only adds the fade-in flourish; it doesn't gate visibility */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+.fade1 { animation: fadeIn 0.6s ease-out 0.1s 1 normal none; }
+.fade2 { animation: fadeIn 0.6s ease-out 0.3s 1 normal none; }
+/* ... */
+```
+
+The `animation-fill-mode` shorthand (8th argument) is `none`, so the element does not adopt the `from` state before the animation runs. In a browser the fade is visible; in a headless renderer the static `opacity: 1` wins and the element renders correctly.
+
+### Validation gate (mandatory before declaring done)
+
+Two checks, and the second one is the one that matters.
+
+**1. It rendered at all.**
+
+```bash
+rsvg-convert -o /tmp/check.png path/to/diagram.svg
+file /tmp/check.png        # must be a non-empty PNG with non-zero dimensions
+```
+
+The PNG must be non-empty, non-transparent, and `rsvg-convert` must write
+nothing to stderr.
+
+**2. Read the PNG back and actually look at it.**
+
+Open `/tmp/check.png` with the `Read` tool and inspect it. This is not
+ceremony — check 1 only proves the file isn't blank, and a diagram can pass it
+while containing an arrowhead floating in empty space. That is exactly how a
+broken connector shipped: the source read fine, the render was non-empty, and
+nobody looked.
+
+Confirm, explicitly:
+
+- **Every arrowhead touches a shape.** Trace each arrow to both endpoints. An
+  arrow that stops near a box is not attached to it.
+- **No overlapping text**, no label sitting outside its node, no clipped glyph
+  at the viewBox edge.
+- **Labels are aligned with what they label** — annotation rows under the right
+  column, legends beside the right series.
+- **Accents and special characters survived** — `á é í ó ú ñ ¿ ¡ 2.º`. Cheap
+  check: `grep` the SVG for a label containing an accent.
+- **The diagram says what it was asked to say.** Compare against the request.
+
+If anything fails, fix it and re-verify. **"Looks good in browser" and "the file
+is 8 KB" are both non-evidence.** If the project provides `just svg-sweep` (or a
+similar batch runner), prefer that over a one-off check — but it does not
+replace looking at the image.
+
 ## Workflow
 
-1. **Read the template**: Load the appropriate template file (`diagram-dark.svg` or `diagram-light.svg`).
-2. **Extract `<defs>`**: Copy the entire `<defs>` block (filters, gradients, markers). Add any additional markers needed for the specific diagram.
-3. **Extract `<style>`**: Copy the CSS animations block. Modify `offset-path` values for data packet paths specific to this diagram.
-4. **Build the diagram**: Construct the SVG body using the template's patterns and palette. Reference `references/patterns.md` for reusable snippets.
+0. **Route**: is this a graph (nodes + relationships) or a composition (radial, matrix, poster)? Graph → engine path, steps 1a–1c. Composition → hand-authored path, steps 2–5. When in doubt it's a graph.
+
+**Engine path (default for graphs)**
+
+- 1a. **Declare the graph** in `.dot` / `.mmd`, using the palette below for `color=` / `fillcolor=` / `fontcolor=` and `fontname="Helvetica"`. Every relationship is an edge between two named nodes — including back-edges (`constraint=false`) and annotation arrows. See `references/layout-engines.md`.
+- 1b. **Render the layout**: `dot -Tsvg graph.dot -o diagram.svg`. Save the source next to the output and commit both.
+- 1c. **Apply the house style**: add the template's `<defs>` and `<style>` to the engine's `<svg>` root, apply `filter="url(#dropShadow)"` to node groups, and add any annotation overlay — which must contain **no connectors** (an annotation that needs an arrow gets a real edge in step 1a). Then continue at step 6.
+
+**Hand-authored path (compositions only)**
+
+2. **Read the template**: Load the appropriate template file (`diagram-dark.svg` or `diagram-light.svg`).
+3. **Extract `<defs>` and `<style>`**: Copy the entire `<defs>` block (filters, gradients, markers) and the CSS animations block. Add any markers this diagram needs; modify `offset-path` values for its data packet paths.
+4. **Build the diagram**: Construct the SVG body using the template's patterns and palette. Reference `references/patterns.md` for reusable snippets. Define named anchor coordinates per shape and reference those for any connector — never type an endpoint by eye.
 5. **Set viewBox**: Calculate appropriate dimensions from the content. Add 40px padding on all sides.
+
+**Both paths**
+
 6. **Save the file**: Write as `.svg` in the project. Suggest a path based on context (e.g., `docs/architecture.svg`, `assets/pipeline.svg`, `README-diagram.svg`).
-7. **Provide embedding snippet**:
+7. **Validate**: run both checks in the Validation gate above — render with `rsvg-convert`, then `Read` the PNG and inspect it against the checklist. Do not skip the second one.
+8. **Provide embedding snippet**:
    ```markdown
    <p align="center"><img src="path/to/diagram.svg" width="600"/></p>
    ```

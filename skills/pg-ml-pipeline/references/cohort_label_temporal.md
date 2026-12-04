@@ -1,3 +1,12 @@
+> **triage-pg now owns this step** (`cohort_config` / `label_config` /
+> `temporal_config` in `experiment.yaml`; splits, materialization, and
+> evaluation run inside `triage run`). Any `ml.temporal_splits` / `ml.cohort` /
+> `results.evaluations` / `results.model_registry` DDL or queries below are
+> the pre-triage-pg hand-rolled substrate, kept for methodology background
+> only — do NOT create these objects in a triage-pg project. The temporal
+> discipline (knowledge_date vs occurred_at, split geometry) is the part
+> that transfers.
+
 # Cohort, Label, and Temporal CV Patterns
 
 **IMPORTANT**: All feature queries filter on `knowledge_date < as_of_date`,
@@ -238,7 +247,12 @@ degrading — the world changed and the model hasn't adapted.
 Don't pick the model with the best average metric. Pick the model that
 performs *consistently well* across the most recent splits.
 
-Triage's Audition module formalizes this. Without Triage, approximate it:
+triage-pg formalizes this **natively**: run `triage audition` (or call
+`triage.audition_pick()` in SQL) over the `triage.evaluations` /
+`triage.audition` views — see `ml-evaluate` §4.0. Do not hand-roll model
+selection in a triage-pg project. The query below shows the equivalent logic
+against the old hand-rolled governance schema, kept only to make the
+worst-case/consistency idea concrete:
 
 ```sql
 -- Models ranked by worst-case performance in last 4 splits

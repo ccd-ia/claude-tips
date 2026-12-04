@@ -22,6 +22,21 @@ effort: medium
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
+## The Iron Law
+
+No production code without a failing test that demands it. Write the test,
+watch it fail _for the right reason_, then write the minimum code to make it
+pass. This isn't ceremony: the failure you observe is the proof that the test
+can actually detect the absence of the behavior. A test you never saw fail
+might be asserting nothing — it could pass against an empty implementation and
+you'd never know.
+
+The corollary is uncomfortable but freeing: **code written ahead of a failing
+test is code written against imagined requirements.** If you've already written
+some, the cleanest move is usually to delete it and let a test pull it back in,
+line by line. You lose nothing real — if the code was right, a test re-creates
+it in minutes; if it was wrong, you just found out cheaply.
+
 ## File Reference
 
 | File | Purpose | When to Read |
@@ -125,6 +140,29 @@ After all tests pass, look for [refactor candidates](refactoring.md):
 
 **Never refactor while RED.** Get to GREEN first.
 
+## Test Structure & Naming
+
+Within each test, keep the three phases visually separate (**Arrange-Act-Assert**):
+
+```python
+def test_<behavior>():
+    # Arrange — set up inputs and state
+    cart = Cart(items=[item("book", 10)])
+    # Act — exercise ONE behavior through the public interface
+    total = cart.checkout()
+    # Assert — verify the observable outcome
+    assert total == 10
+```
+
+**Naming convention**: `should_<expected>_when_<condition>` (or the
+framework-idiomatic equivalent — `test_<unit>_<expected>_<condition>` for
+pytest). The name is a one-line spec: `should_reject_checkout_when_cart_empty`.
+A reader should know the behavior without reading the body.
+
+- One logical assertion target per test (multiple `assert`s are fine if they
+  describe the *same* outcome).
+- No shared mutable state between tests — each test arranges its own world.
+
 ## Checklist Per Cycle
 
 ```
@@ -147,3 +185,23 @@ After all tests pass, look for [refactor candidates](refactoring.md):
 3. **Read companion files** — load `tests.md` and `mocking.md` before writing any test code.
 4. **Framework detection first** — always check existing test infrastructure before creating new patterns.
 5. **Get user approval on plan** — confirm which behaviors to test before writing any code.
+
+## Common rationalizations
+
+| Excuse | Reality |
+|---|---|
+| This is too simple to need a test | Simple code still breaks under future edits, and a test for simple code is trivially fast to write. The cost you're avoiding is seconds. |
+| I'll add the tests after it works | After-the-fact tests pass by construction — they encode what you built, not what was required, and you never saw them fail, so you don't know they can. |
+| I already know the code works | You know it ran once, on your input. The test is what keeps it working across every change anyone makes later. |
+| Writing the test first slows me down | Guess-and-check on untested code is slower. The failing test points straight at the next piece of work to do. |
+| The interface will change, so a test now is wasted | Behavior-level tests survive interface churn. If a rename breaks your test, the test was at the wrong level — fix its level, don't skip it. |
+| I'll write all the tests first, then implement | That's horizontal slicing — bulk tests assert _imagined_ behavior. One test → one implementation, responding to what each cycle teaches you. |
+
+---
+
+The **Iron Law** framing and **Common rationalizations** table above are
+adapted from [obra/superpowers](https://github.com/obra/superpowers)
+(`skills/test-driven-development/`, MIT © 2025 Jesse Vincent). The rest of
+this skill — the vertical-slice / tracer-bullet workflow, deep-module
+references, and house test-structure conventions — is original to this
+library.

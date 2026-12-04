@@ -1,0 +1,53 @@
+# install.sh reads this file. Two kinds of line:
+#
+#   @bundle: item item ...   a named set you can install in one word
+#   item: dep dep ...        installing `item` also installs each `dep`
+#
+# An item is a skill (skills/<name>/) or an agent (agents/<name>.md).
+# Dependencies list only real hand-offs: a file path into another skill, or a
+# step that tells Claude to run another skill or agent. A "not for X, use Y"
+# line is a pointer, not a dependency, and is left out.
+
+# --- Bundles -----------------------------------------------------------------
+@pipeline: pg-domain-model grill-ontology pg-domain-synth pg-data-discovery pg-data-stabilize pg-record-linkage ml-formalization pg-ml-pipeline featurizer-dfs eda ml-implement ml-evaluate pg-post-model ml-partner-report pipeline-check supabase-postgres-best-practices
+@or: or-formalization or-implement or-review dialectical-or
+@docs: org-notebook org-fix org-export report-export pdf-review html-report diagram metodologia
+@writing: spanish plain-english
+@research: research researcher
+@dev: tdd builder work-completion-summary
+@browser: bowser-qa-agent claude-bowser-agent playwright-bowser-agent
+
+# --- Dependencies --------------------------------------------------------------
+# Every pg-*, ml-* and or-* skill reads pipeline-check/references/orchestration-standard.md.
+pg-domain-model: pipeline-check
+pg-domain-synth: pipeline-check
+pg-data-discovery: pipeline-check
+pg-data-stabilize: pipeline-check
+pg-record-linkage: pipeline-check metodologia
+ml-formalization: pipeline-check
+ml-implement: pipeline-check
+or-formalization: pipeline-check
+or-implement: pipeline-check
+
+# Rendering hand-offs.
+eda: html-report
+pipeline-check: html-report
+ml-evaluate: pipeline-check html-report
+pg-post-model: pipeline-check html-report org-fix
+ml-partner-report: html-report spanish
+pdf-review: html-report pdf-qa-agent
+
+# Skills that compose and are used as a pair.
+pg-ml-pipeline: pipeline-check featurizer-dfs
+featurizer-dfs: pg-ml-pipeline
+grill-ontology: pg-domain-model
+
+# Export chain.
+org-export: org-fix
+report-export: org-export
+
+# plain-english reads spanish/references/precedencia.md.
+plain-english: spanish
+
+# or-review dispatches the reviewer agent.
+or-review: reviewer

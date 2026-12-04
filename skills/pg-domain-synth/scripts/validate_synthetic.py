@@ -16,14 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
-try:
-    import psycopg
-
-    PSYCOPG_VERSION = 3
-except ImportError:
-    import psycopg2 as psycopg
-
-    PSYCOPG_VERSION = 2
+import psycopg
 
 
 def connect(database_url: str):

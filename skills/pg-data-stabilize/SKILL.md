@@ -119,21 +119,45 @@ benefit that Pydantic provides, but without leaving the database.
 
 ### 4. Schedule recurring ingestion
 
-Use `pg_cron` for recurring pipeline execution. Read
-`references/scheduling_patterns.md` for common patterns.
+The pipeline DAG — ingestion → validation → promotion → archival — lives in
+**Dagster** (default) or **Snakemake**, with dbt models as the SQL
+transformation layer. The orchestrator owns the schedule. `pg_cron` is
+only used for tiny in-database housekeeping that does not touch external
+systems (VACUUM, refreshing a single materialized view).
 
-```sql
--- Example: weekly validation + promotion
-select cron.schedule(
-    'weekly_contenedores_validate',
-    '0 6 * * 1',  -- Every Monday at 6 AM
-    $$select contracts.validate_and_promote(
-        'raw.contenedores_latest',
-        'clean.contenedores',
-        true
-    )$$
-);
+See `pipeline-check/references/orchestration-standard.md` for the full
+contract, the audit checklist, and the Dagster-vs-Snakemake decision
+guide.
+
+```python
+# Dagster asset example: weekly container validation + promotion
+import dagster as dg
+from dagster_dbt import dbt_assets, DbtCliResource
+
+@dg.asset(
+    deps=["raw_contenedores_latest"],
+    group_name="ingestion",
+    auto_materialize_policy=dg.AutoMaterializePolicy.eager(),
+)
+def clean_contenedores(context: dg.AssetExecutionContext) -> None:
+    # dbt handles the SQL transformation (models are the source of truth)
+    # and contracts.validate_and_promote wraps the validation gate
+    ...
+
+# Weekly schedule, managed by Dagster (not pg_cron)
+weekly_ingest = dg.ScheduleDefinition(
+    job=dg.define_asset_job("weekly_ingest", selection=["clean_contenedores"]),
+    cron_schedule="0 6 * * 1",  # Monday 6am
+)
 ```
+
+For Snakemake projects, the equivalent is a `rule clean_contenedores`
+with `input:` pointing at the raw landing file and `shell: "dbt run
+--select clean_contenedores"` as the action, plus a cron entry that
+calls `snakemake --cores all clean_contenedores` weekly.
+
+`references/scheduling_patterns.md` documents the `pg_cron` patterns
+for in-database housekeeping — useful but NOT for the pipeline DAG.
 
 ### 5. Set up monitoring
 
@@ -198,7 +222,7 @@ approach compares and why it's preferred for this workflow:
 | **Intermediate storage** | Parquet files (excellent compression) | raw schema (text) + optional Parquet archival |
 | **Disk usage** | Parquet: 10-20% of CSV size | raw text: ~110-130% of CSV; clean typed: ~60-80% |
 | **Monitoring** | Great Expectations HTML reports | Materialized views + SQL dashboards |
-| **Scheduling** | Airflow / Prefect / Celery | pg_cron (no external orchestrator) |
+| **Scheduling** | Airflow / Prefect / Celery | Dagster (or Snakemake) owns the DAG + schedule; pg_cron is housekeeping only |
 | **Systems to maintain** | PostgreSQL + Python env + file storage | PostgreSQL only |
 | **Debugging** | Python stack traces + file inspection | SQL queries on violations table |
 
@@ -218,9 +242,16 @@ or a small team, PostgreSQL-native is the right choice.
   PostgreSQL (`create domain port_code as text check (value ~ '^[A-Z]{5}$')`)
   rather than Python classes.
 
-- **pg_cron over Airflow for simple pipelines.** Only introduce Airflow or
-  Prefect when you have complex DAG dependencies. A linear validate → promote
-  → archive pipeline belongs in pg_cron.
+- **Dagster (or Snakemake) + dbt is the pipeline.** `pg_cron` is reserved
+  for tiny in-database housekeeping (VACUUM, refreshing a single
+  materialized view). The loading, validation, promotion, and archival DAG
+  lives in Dagster (default) or Snakemake, with dbt models as the SQL
+  transformation layer. See
+  `pipeline-check/references/orchestration-standard.md` for the full
+  contract. This supersedes earlier guidance that recommended `pg_cron`
+  for linear pipelines — observability, partial reruns, and team
+  handoff all win with a proper orchestrator, even for three-step
+  workflows.
 
 - **Violations table over exceptions.** Bad data should be logged and
   queryable, not thrown as Python exceptions that require log file archaeology.

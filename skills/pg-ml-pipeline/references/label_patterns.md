@@ -1,3 +1,11 @@
+> **triage-pg now owns this step** (`label_config` in `experiment.yaml` — one
+> `{as_of_date}`/`{label_timespan}`-parameterized SELECT returning
+> `(entity_id, outcome)`; materialization and model↔label lineage live in
+> `triage.labels` / `triage.artifacts`). The `ml.labels` /
+> `ml.label_definitions` / `results.model_registry` DDL below is the
+> pre-triage-pg hand-rolled substrate, kept for methodology background only —
+> do NOT create these objects in a triage-pg project.
+
 # Label Patterns Reference
 
 The label encodes **the outcome we are predicting**. It is computed from

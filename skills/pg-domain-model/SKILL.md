@@ -1,22 +1,18 @@
 ---
 name: pg-domain-model
 description: >
-  Model a problem domain BEFORE data arrives. Use this skill when the problem type
-  is known (container terminal optimization, electoral anomaly detection, case
-  prioritization, supply chain, corridor logistics) but partner data hasn't arrived
-  yet. The skill guides the abstract process of defining the ontological layer —
-  entities, events, states, dynamics, decisions, objectives, constraints — so that
-  when data arrives, the work is mostly ETL design and parameter fitting.
-  Triggers include: "model this domain", "define the ontology for this problem",
-  "we know the problem type, set up the conceptual model", "what entities and events
-  do we need for container terminal / electoral / case prioritization", "prepare
-  the domain model before data arrives", "design the observation model", "what would
-  we need to model X", "let's think through the structure of this problem", or any
-  indication the user wants to formalize a domain's structure before having data.
-  Also trigger when the user mentions a new client or project where the problem
-  type is familiar but the data hasn't arrived yet. If the user already HAS data,
-  suggest pg-data-discovery instead. If they have data in PostgreSQL and want ML,
-  suggest pg-ml-pipeline.
+  Model a problem domain BEFORE partner data arrives, when the problem type is
+  known (container terminal optimization, electoral anomaly detection, case
+  prioritization, supply chain, corridor logistics): define entities, events,
+  states, dynamics, decisions, objectives and constraints, so the later work
+  is ETL design and parameter fitting. Triggers on "model this domain",
+  "define the ontology for this problem", "we know the problem type, set up
+  the conceptual model", "what entities and events do we need for container
+  terminal / electoral / case prioritization", "prepare the domain model
+  before data arrives", "design the observation model", "what would we need to
+  model X", "let's think through the structure of this problem", or a new
+  client with a familiar problem and no data yet. Data already in hand:
+  pg-data-discovery. Data in PostgreSQL and the user wants ML: pg-ml-pipeline.
 effort: high
 ---
 
@@ -27,6 +23,10 @@ defining what exists, what happens, how things evolve, what can be controlled,
 and what we're trying to achieve. The output is both a human-readable domain
 specification and machine-ready artifacts (schemas, experiment configs,
 dashboard scaffolds) that the downstream skills consume.
+
+## Pipeline Orchestration (downstream constraint)
+
+This skill produces a design artifact (a domain model), not pipeline code — but the downstream skills that consume the model (`pg-data-discovery`, `pg-data-stabilize`, `pg-ml-pipeline`, `ml-implement`, `or-implement`) will wrap the implementation in **Dagster** (default) or **Snakemake** with **dbt** as the SQL transformation layer. Model the domain with that in mind: entity tables become dbt sources, state transitions become staging models, and aggregated views become marts — this keeps the eventual translation to dbt models straightforward. See `pipeline-check/references/orchestration-standard.md`.
 
 ## Philosophy
 
@@ -215,8 +215,12 @@ that serves as:
 Generated from the domain specification:
 - `ontology_scaffold.sql` — CREATE TABLE statements for entities, events,
   and state_change event templates
-- `experiment_config.yaml` — pre-filled with entities, event types, label
-  definitions, feature groups, and evaluation metrics
+- **greenfield-seed appendix** — appended to `domain_model.org` itself:
+  commented candidate `problem_type` / `cohort_config` / `label_config` /
+  feature sketches derived from the domain's entities, events, and decisions.
+  This is **raw material for `ml-formalization`**, not a runnable config —
+  `ml-formalization` owns operationalizing it into a greenfield-format config
+  (see ADR `docs/adr/0001-triage-pg-as-ml-substrate.md`).
 - `etl_mapping_template.org` — a blank mapping template ready to fill in
   when partner data arrives
 - `dashboard_spec.yaml` — KPI definitions, chart types, and data requirements
@@ -238,9 +242,8 @@ Completed domain models are saved in the `domains/` directory of this skill
 ```
 domains/
 ├── container_terminal/
-│   ├── domain_model.org          ← the full specification
+│   ├── domain_model.org          ← the full spec (+ greenfield-seed appendix)
 │   ├── ontology_scaffold.sql     ← generated schemas
-│   ├── experiment_config.yaml    ← generated ML config
 │   ├── CHANGELOG.md              ← version history
 │   └── instantiations/
 │       ├── ssamm_manzanillo.org  ← client-specific adaptation
@@ -264,6 +267,12 @@ through the ten steps and produces a new domain model from scratch.
 
 ## Interactive builder
 
+This builder is **propose-first**: Claude drafts structures from domain priors and
+the user refines. When you'd rather draw the ontology *out of the user* — ask-first,
+one question at a time, with the bitemporal `occurred_at`/`knowledge_date` columns
+drilled per event type — run the **`grill-ontology`** skill first; it interviews and
+hands back confirmed entity/event catalogs that this skill then scaffolds.
+
 For new domains, the skill walks through each step interactively:
 
 1. Ask the user to describe the system in 2-3 sentences
@@ -286,7 +295,7 @@ refines. The user should never face a blank page.
 ```
 pg-domain-model
     │
-    │  Output: domain_model.org + ontology_scaffold.sql + experiment_config.yaml
+    │  Output: domain_model.org (+ greenfield-seed appendix) + ontology_scaffold.sql
     │
     │  (partner data arrives)
     ▼
@@ -295,10 +304,14 @@ pg-data-discovery
     │  Input: etl_mapping_template.org guides the raw → clean transformation
     │  The ETL is now a MAPPING exercise, not a design exercise
     ▼
+ml-formalization
+    │  Input: the greenfield-seed appendix (candidate cohort/label/features)
+    │  Formalizes the problem and operationalizes it into a
+    │  greenfield-format config (any path; `triage run` takes it as an argument)
+    ▼
 pg-ml-pipeline
-    │  Input: experiment_config.yaml is already pre-filled
-    │  Input: label_definitions, feature_groups, evaluation metrics are defined
-    │  The ML setup is now PARAMETERIZATION, not formulation
+    │  Authors the config's cohort_config / label_config / feature blocks
+    │  against the clean.*/ontology.* tables → runs on triage-pg (triage.*)
     ▼
 pg-data-stabilize
     │  Input: observation model tells it what contracts to define

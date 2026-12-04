@@ -6,6 +6,10 @@ effort: high
 
 # OR Formalization Workflow
 
+## Pipeline Orchestration (downstream constraint)
+
+This skill produces a mathematical formulation (not code). The downstream implementation skill (`or-implement`) will wrap the solver run, data preparation, and analysis inside **Dagster** (default) or **Snakemake**, with **dbt** handling any SQL data prep. Write the formulation with the pipeline in mind: parameter sources should map cleanly to dbt sources / marts, decision variables should map to typed output tables, and scenario variants should be parametrized so the same Dagster asset can run them all. Each named scenario and its tunable parameters become the `scenario` + `solver_params` captured at solve time in `results.or_runs` (see `or-implement` → Solve governance) — name your scenarios explicitly so the run log is legible. See `pipeline-check/references/orchestration-standard.md`.
+
 ## Output Structure
 
 Produce formulations in this order:

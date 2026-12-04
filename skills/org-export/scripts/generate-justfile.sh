@@ -1,57 +1,170 @@
 #!/usr/bin/env bash
-# Generate/append org-export justfile recipes in the user's project root.
-# Usage: generate-justfile.sh [project-root]
+# Generate / append org-export justfile recipes in the user's project root.
+# Usage: generate-justfile.sh [project-root] [profile]
+#   profile: "org" (default) — 5 export + arxiv + 3 QA recipes + clean
+#            "report"        — export-report + clean
+#
+# Every justfile produced here conforms to the mandatory rules from the
+# `just` skill: first recipe is `default` running `just --list`, and
+# every recipe has a doc comment on the line above. See
+# ~/.dotfiles/scripts/check-justfiles.sh for the verifier.
+#
+# Both org-export and report-export skills delegate to this single
+# script — when the user adds a new profile or recipe, edit only here.
+#
+# Implementation note: avoids `declare -A` (associative arrays) so the
+# script runs under both bash 3.2 (system /bin/bash on macOS) and bash 5.x.
 set -euo pipefail
 
 PROJECT_ROOT="${1:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+PROFILE="${2:-org}"
 
-declare -A RECIPES=(
-  [export-slides]='# Export org file to beamer slides
+emit_recipe() {
+  case "$1" in
+    default)
+      cat <<'EOF'
+# List available recipes.
+default:
+    @just --list
+EOF
+      ;;
+    export-slides)
+      cat <<'EOF'
+# Export org file to beamer slides.
 export-slides FILE:
     emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
-      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-slides))"'
-  [export-presentation]='# Export org file to beamer presentation (with notes)
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-slides))"
+EOF
+      ;;
+    export-presentation)
+      cat <<'EOF'
+# Export org file to beamer presentation (with notes).
 export-presentation FILE:
     emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
-      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-presentation))"'
-  [export-handout]='# Export org file to beamer handout
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-presentation))"
+EOF
+      ;;
+    export-handout)
+      cat <<'EOF'
+# Export org file to beamer handout.
 export-handout FILE:
     emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
-      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-handout))"'
-  [export-notes]='# Export org file to PDF notes
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-beamer-handout))"
+EOF
+      ;;
+    export-notes)
+      cat <<'EOF'
+# Export org file to PDF notes.
 export-notes FILE:
     emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
-      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-pdf-notes))"'
-  [export-all]='# Export org file to all formats (slides, presentation, handout, notes)
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-pdf-notes))"
+EOF
+      ;;
+    export-all)
+      cat <<'EOF'
+# Export org file to all teaching formats (slides, presentation, handout, notes). Does not include arxiv.
 export-all FILE:
     emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
-      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export-all-file))"'
-  [org-fix]='# Run org-fix QA on a file (headless claude)
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export-all-file))"
+EOF
+      ;;
+    export-arxiv)
+      cat <<'EOF'
+# Export org file to arXiv-style preprint PDF (pdflatex + natbib).
+export-arxiv FILE:
+    emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export-arxiv))"
+EOF
+      ;;
+    export-report)
+      cat <<'EOF'
+# Export org file to corporate report PDF (corporate-report class, xelatex).
+export-report FILE:
+    emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
+      --eval "(progn (find-file \"{{FILE}}\") (nanounanue/org-export--file-corporate-report))"
+EOF
+      ;;
+    org-fix)
+      cat <<'EOF'
+# Run org-fix QA on a file (headless claude).
 org-fix FILE:
-    claude -p "Run /org-fix {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Edit" --permission-mode dontAsk'
-  [pdf-review]='# Run pdf-review QA on a file (headless claude)
+    claude -p "Run /org-fix {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Edit" --permission-mode dontAsk
+EOF
+      ;;
+    pdf-review)
+      cat <<'EOF'
+# Run pdf-review QA on a file (headless claude).
 pdf-review FILE:
-    claude -p "Run /pdf-review {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Agent,Edit,Write" --permission-mode dontAsk'
-  [paper-review]='# Run paper-review QA on a file (headless claude)
+    claude -p "Run /pdf-review {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Agent,Edit,Write" --permission-mode dontAsk
+EOF
+      ;;
+    paper-review)
+      cat <<'EOF'
+# Run paper-review QA on a file (headless claude).
 paper-review FILE:
-    claude -p "Run /paper-review {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Agent,Edit,Write" --permission-mode dontAsk'
-)
+    claude -p "Run /paper-review {{FILE}}" --allowedTools "Bash,Read,Grep,Glob,Agent,Edit,Write" --permission-mode dontAsk
+EOF
+      ;;
+    clean)
+      cat <<'EOF'
+# Remove LaTeX auxiliary files (.aux .log .fls .toc .nav .out etc.) recursively. Skips .git, venvs, output/.
+clean:
+    emacs --batch -l ~/.config/emacs/early-init.el -l ~/.config/emacs/init.el \
+      --eval "(nanounanue/cleanup-pdf-notes)"
+EOF
+      ;;
+    *)
+      echo "emit_recipe: unknown recipe '$1'" >&2
+      return 1
+      ;;
+  esac
+}
+
+case "$PROFILE" in
+  org)
+    RECIPE_ORDER="export-slides export-presentation export-handout export-notes export-all export-arxiv org-fix pdf-review paper-review clean"
+    ;;
+  report)
+    RECIPE_ORDER="export-report clean"
+    ;;
+  *)
+    echo "Unknown profile: $PROFILE (expected 'org' or 'report')" >&2
+    exit 1
+    ;;
+esac
 
 if [ ! -f "$PROJECT_ROOT/justfile" ]; then
   {
-    echo "# Project export recipes (generated by org-export skill)"
+    echo "# Project export recipes (generated by org-export skill, profile=$PROFILE)."
     echo ""
-    for recipe in export-slides export-presentation export-handout export-notes export-all org-fix pdf-review paper-review; do
-      echo "${RECIPES[$recipe]}"
+    emit_recipe default
+    echo ""
+    for recipe in $RECIPE_ORDER; do
+      emit_recipe "$recipe"
       echo ""
     done
   } > "$PROJECT_ROOT/justfile"
-  echo "Created justfile with export recipes at $PROJECT_ROOT/justfile"
+  echo "Created justfile (profile=$PROFILE) at $PROJECT_ROOT/justfile"
 else
-  for recipe in export-slides export-presentation export-handout export-notes export-all org-fix pdf-review paper-review; do
-    if ! grep -q "^${recipe} " "$PROJECT_ROOT/justfile"; then
-      echo "" >> "$PROJECT_ROOT/justfile"
-      echo "${RECIPES[$recipe]}" >> "$PROJECT_ROOT/justfile"
+  # Ensure `default` exists; if not, prepend it so bare `just` prints
+  # the list instead of running the first recipe.
+  if ! grep -qE '^default:' "$PROJECT_ROOT/justfile"; then
+    {
+      emit_recipe default
+      echo ""
+      cat "$PROJECT_ROOT/justfile"
+    } > "$PROJECT_ROOT/justfile.tmp"
+    mv "$PROJECT_ROOT/justfile.tmp" "$PROJECT_ROOT/justfile"
+    echo "Prepended \`default\` recipe to $PROJECT_ROOT/justfile"
+  fi
+
+  # Match both `recipe FILE:` (with arg) and `recipe:` (no arg) at line start.
+  for recipe in $RECIPE_ORDER; do
+    if ! grep -qE "^${recipe}( |:)" "$PROJECT_ROOT/justfile"; then
+      {
+        echo ""
+        emit_recipe "$recipe"
+      } >> "$PROJECT_ROOT/justfile"
       echo "Appended $recipe recipe to $PROJECT_ROOT/justfile"
     fi
   done
