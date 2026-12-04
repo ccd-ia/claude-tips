@@ -1,3 +1,5 @@
+> **triage-pg now owns this step** (featurizer feature_config). Kept for methodology background.
+
 # Feature Patterns Reference
 
 All features are computed from the **collate table** (`ml.collate`), which

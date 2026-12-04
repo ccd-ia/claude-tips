@@ -1,3 +1,5 @@
+> **triage-pg now owns this step** (ml-evaluate + triage-pg in-PG eval). Kept for methodology background.
+
 # Evaluation & Bias Audit Patterns
 
 ## Metrics That Matter

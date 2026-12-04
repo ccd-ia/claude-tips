@@ -25,7 +25,8 @@
       - Contracts are stable, rarely change → Keep them.
 
    3. *Do you need to add ML or advanced analytics?*
-      - Yes → Add ontology + features + results schemas in PostgreSQL.
+      - Yes → Add ontology + features schemas in PostgreSQL; ML model
+        governance is provisioned by triage-pg (per-project =triage.*= schema).
         Existing Pydantic pipeline can keep feeding clean tables.
       - No → Less urgency to migrate.
 
@@ -98,13 +99,26 @@
    - New analytics/ML work happens in PostgreSQL
    - Old Parquet files become the archival/backup layer
 
-** What Stays the Same
+** What Stays the Same (for the transition period only)
 
-   - Pydantic validation (if it's working, don't touch it)
-   - Airflow DAGs (if they're running reliably)
+   - Pydantic validation (if it's working, don't touch it yet — it will be
+     replaced by dbt tests in Strategy D)
+   - Airflow DAGs (if they're running reliably — but they will be migrated
+     to Dagster + dbt in a later phase; see "Converting Airflow DAGs to
+     Dagster + dbt" below)
    - File storage structure
 
 * Strategy B: Partial Migration (Add ML Layer)
+
+  #+begin_quote
+  *Historical note.* The ML sub-section below describes the pre-triage-pg
+  architecture, where a local ~results.*~ schema (via ~create_model_registry.sql~,
+  now removed) held model governance and Python did ~model.fit()~ directly. That
+  substrate was retired for triage-pg's per-project ~triage.*~ schema — see ADR
+  ~docs/adr/0001-triage-pg-as-ml-substrate.md~ and ~references/ml_pipeline.md~.
+  The clean-data migration steps in this guide remain current; only the model
+  layer moved. Left in place as a record of the migration path.
+  #+end_quote
 
 ** When to Use
 
@@ -132,9 +146,10 @@
 ** Implementation
 
    #+begin_src shell
-   # Run the ontology and model registry setup scripts
+   # Run the ontology setup script
    psql "$DATABASE_URL" -f pg-data-discovery/scripts/create_ontology_tables.sql
-   psql "$DATABASE_URL" -f pg-data-discovery/scripts/create_model_registry.sql
+   # (historical) create_model_registry.sql was removed — model governance now
+   # lives in triage-pg's triage.* schema, provisioned by `triage db upgrade`.
    #+end_src
 
    #+begin_src sql
@@ -200,7 +215,7 @@
    clean.* (reuse existing clean table structures)
        │
        ▼
-   ontology.* → features.* → results.* (if ML)
+   ontology.* → features.* → triage.* (if ML, via triage-pg)
        │
        ▼
    contracts.* (retroactive, pg-data-stabilize methodology)
@@ -259,7 +274,14 @@
    | ~Field(min_length=X)~          | ~min_length~ with ~{"min": X}~             |
    | Custom ~@validator~             | ~custom_sql~                               |
 
-** Converting Airflow DAGs to pg_cron
+** Converting Airflow DAGs to Dagster + dbt
+
+   The migration target for Airflow DAGs is *not* =pg_cron= (that was the
+   previous recommendation and is now obsolete). The project's pipeline
+   orchestration standard requires *Dagster* (default) or *Snakemake* with
+   *dbt* as the SQL transformation layer — see
+   =../../pipeline-check/references/orchestration-standard.md= for the
+   full contract.
 
    #+begin_src python
    # BEFORE: Airflow DAG
@@ -271,28 +293,41 @@
        validate >> load >> refresh
    #+end_src
 
-   #+begin_src sql
-   -- AFTER: pg_cron (if the DAG is linear)
-   create or replace function run_weekly_pipeline()
-   returns void language plpgsql as $$
-   begin
-       -- Step 1: validate (replaces Pydantic operator)
-       perform contracts.validate_and_promote(
-           'raw.containers_latest', 'clean.containers', true);
+   #+begin_src python
+   # AFTER: Dagster assets + dbt models
+   # The validation and transformation logic moves into dbt models,
+   # wrapped as Dagster assets via dagster-dbt.
 
-       -- Step 2: load is now implicit (validate_and_promote does it)
+   # dbt model: models/staging/stg_containers.sql
+   #   with tests in schema.yml that implement the former validation rules
+   # dbt model: models/marts/container_features.sql
+   #   materialized='materialized_view'
 
-       -- Step 3: refresh
-       refresh materialized view concurrently features.container_features;
-   end;
-   $$;
+   import dagster as dg
+   from dagster_dbt import dbt_assets, DbtCliResource
 
-   select cron.schedule('weekly_pipeline', '0 6 * * 1',
-       $$select run_weekly_pipeline()$$);
+   @dbt_assets(manifest="target/manifest.json")
+   def container_dbt_assets(context, dbt: DbtCliResource):
+       yield from dbt.cli(["build"], context=context).stream()
+
+   weekly_ingest = dg.ScheduleDefinition(
+       job=dg.define_asset_job("weekly_ingest",
+                               selection=["stg_containers", "container_features"]),
+       cron_schedule="0 6 * * 1",
+   )
    #+end_src
 
-   Only do this if the DAG is linear. If it has fan-out, conditional branches,
-   or external API calls, keep Airflow.
+   The mapping is mechanical: each Airflow task becomes a dbt model
+   (SQL transformation) or a Python Dagster asset (anything that isn't
+   SQL), dbt tests replace the Pydantic validators, and the schedule
+   moves from Airflow's ~schedule_interval~ to Dagster's
+   ~ScheduleDefinition~.
+
+   For fan-out, conditional branches, or external API calls, Dagster
+   handles all of these natively — no need to keep Airflow. The reasons
+   to prefer Dagster over Airflow for this class of work are in the
+   orchestration standard's "Choosing Between Dagster and Snakemake"
+   section.
 
 * Strategy D: Consolidate Multiple Small Projects
 
@@ -343,9 +378,11 @@
   - *Don't delete Parquet files*. They're excellent cold archives. Move them to
     NAS storage and keep them as backups.
 
-  - *Don't convert complex Airflow DAGs to pg_cron*. pg_cron is for linear
-    pipelines. If you have fan-out, retries with backoff, external APIs, or
-    conditional branching, Airflow is the right tool.
+  - *Don't convert Airflow DAGs to pg_cron* — that was the old guidance
+    and is no longer current. The correct migration target is Dagster
+    (default) or Snakemake with dbt, per the orchestration standard.
+    pg_cron is reserved for in-database housekeeping only. See
+    =../../pipeline-check/references/orchestration-standard.md=.
 
   - *Don't migrate if the team is Python-centric and happy*. The PostgreSQL-first
     approach assumes the primary operator is comfortable with SQL. If the team

@@ -1,6 +1,7 @@
 ---
 name: dialectical-simulation
 description: "Agent-based and discrete-event simulation as dialectical laboratory for SoS analysis. Use when the user is building ABM or DES models, designing simulation ontologies, specifying agent behaviors with conflicting objectives, exploring emergent dynamics, or classifying contradictions as structural vs. contingent. Also trigger when the user asks 'what happens when these agents interact?' or 'is this conflict resolvable technically or does it require institutional change?' Covers ontological design for simulations (entities must include social actors, not just infrastructure), agent logic specification with class-based objectives, structural vs. contingent contradiction classification via parameter sensitivity, and scenario analysis as political exploration."
+effort: high
 ---
 
 # Simulation as Dialectical Laboratory

@@ -2,7 +2,6 @@
 name: work-completion-summary
 description: Generate a natural-language summary of completed work and send a desktop notification. Use after significant task completion to alert the user.
 tools: Bash, Read, Grep
-model: haiku
 ---
 
 # Work Completion Summary

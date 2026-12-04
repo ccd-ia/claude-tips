@@ -1,22 +1,18 @@
 ---
 name: pg-domain-synth
 description: >
-  Generate synthetic data from a domain model and produce partner-ready demos.
-  Use this skill when a domain model exists (from pg-domain-model) and you want
-  to generate realistic synthetic data for demos, pipeline validation, proposal
-  support, or what-if analysis — before real partner data arrives. Triggers
-  include: "generate synthetic data", "create a demo", "simulate this domain",
-  "show the partner what it would look like", "build a prototype with fake data",
-  "test the pipeline with synthetic data", "run a what-if scenario", "populate
-  the dashboard for the presentation", "create demo data for the proposal",
-  "generate test data", "agent-based simulation", "simulate agents", "multi-agent",
-  or any indication the user wants to produce realistic
-  but fake data from a domain model. This skill reads the domain_model.org
-  produced by pg-domain-model and uses ALL five dynamics layers (state transitions,
-  distributions, temporal patterns, mathematical formulation, causal mechanisms)
-  as generation parameters. It supports two modes: discrete-event simulation
-  (faithful to dynamics, for demos) and statistical sampling (fast, for pipeline
-  testing). If no domain model exists yet, suggest pg-domain-model first.
+  Generate realistic synthetic data from the domain_model.org that
+  pg-domain-model produces, for partner demos, pipeline validation, proposal
+  support or what-if analysis before real data arrives. Uses all five dynamics
+  layers (state transitions, distributions, temporal patterns, mathematical
+  formulation, causal mechanisms) in two modes: discrete-event simulation
+  (faithful, for demos) or statistical sampling (fast, for pipeline tests).
+  Triggers on "generate synthetic data", "create a demo", "simulate this
+  domain", "show the partner what it would look like", "build a prototype with
+  fake data", "test the pipeline with synthetic data", "run a what-if
+  scenario", "populate the dashboard for the presentation", "create demo data
+  for the proposal", "generate test data", "agent-based simulation", "simulate
+  agents", "multi-agent". No domain model yet: run pg-domain-model first.
 effort: high
 ---
 
@@ -28,6 +24,10 @@ arrives. The synthetic data is structurally faithful to the domain model:
 entities follow the right lifecycles, events obey the right distributions,
 temporal patterns modulate activity, and causal mechanisms produce the
 right correlations.
+
+## Pipeline Orchestration (hard requirement)
+
+Synthetic data generation counts as pipeline code. The generator must run inside **Dagster** (default) or **Snakemake**, not as a hand-run `python generate_synthetic.py`. The synthetic dataset, validation checks, and load into the demo database are all Dagster assets / Snakemake rules — this keeps the "partner demo" reproducible and lets the team regenerate with a single command when the domain model evolves. dbt handles any SQL-side transformations on the synthetic data. See `pipeline-check/references/orchestration-standard.md` for the full contract.
 
 ## Use Cases
 
@@ -200,8 +200,13 @@ partner data:
 ```bash
 python3 pg-data-discovery/scripts/ingest_file.py \
     --directory ./synthetic_data/ \
+    --schema raw_synthetic \
     --database-url "$DATABASE_URL"
 ```
+
+`--schema raw_synthetic` enforces the watermark: synthetic data lands in
+`raw_synthetic.*`, never `raw.*` (see *Watermarking* below). The flag defaults
+to `raw`, so it must be passed explicitly.
 
 This validates the entire pipeline: raw → clean → ontology → features.
 
@@ -284,7 +289,8 @@ pg-data-discovery                  ← loads synthetic data (same pipeline as re
     │
     ▼
 pg-ml-pipeline                     ← builds features/models on synthetic data
-    │                                 (validates that experiment config works)
+    │                                 (validates the ontology the greenfield-format
+    │                                  config's sources: block will declare)
     ▼
 Partner sees demo                  ← populated dashboards, slides, notebooks
     │

@@ -1,6 +1,7 @@
 ---
 name: categorical-codesign
 description: "Applied category theory for compositional SoS architecture and political interface analysis. Use when the user is working on operadic compositions, wiring diagrams, system-of-systems architecture, interface specifications between subsystems, co-design of functionality and resources, or compositional reasoning about how subsystem designs combine. Also trigger when the user mentions Baez, Spivak, Zardini, operads, profunctors, decorated cospans, polynomial functors, or when analyzing whether subsystem interfaces are compatible and what that incompatibility means politically. Covers operadic architecture, functionality/resource poset construction, composite Pareto frontier computation, interface compatibility checking as political conflict detection, and multi-architecture comparison."
+effort: high
 ---
 
 # Categorical Co-Design as Political Composition

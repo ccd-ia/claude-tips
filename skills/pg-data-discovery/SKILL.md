@@ -1,25 +1,19 @@
 ---
 name: pg-data-discovery
 description: >
-  Set up a PostgreSQL-first data ingestion and exploration project from partner/client
-  data files, or migrate an existing project away from Pydantic + Parquet to PostgreSQL-first.
-  Use this skill whenever the user receives data from an external partner,
-  client, or government agency and needs to set up a project for exploring and analyzing
-  it. Triggers include phrases like "I received data from the partner", "set up ingestion",
-  "new project from client data", "load these files", "the client sent CSVs/Excel files",
-  "set up the database for this project", "create the schemas for partner data", or any
-  mention of loading external data files into PostgreSQL for exploration. Also trigger when
-  the user mentions setting up an ML pipeline with entities and events, ontology tables,
-  temporal cross-validation, or references to Triage/DSSG methodology. Even if the user
-  just drops data files and says "let's explore this" — use this skill.
-  MIGRATION TRIGGER: Also use this skill when the user says "migrate to PostgreSQL-first",
-  "switch to pg-first", "drop the Pydantic approach", "convert to PostgreSQL pipeline",
-  "stop using Parquet", "migrate this project", or any variation indicating they want to
-  move from a Pydantic + Parquet + Great Expectations stack to a PostgreSQL-native approach.
-  The skill handles the full migration autonomously: inventory, schema setup, data reload,
-  archiving old artifacts, updating CLAUDE.md, and cleanup reporting.
-  If the user already has data in PostgreSQL and wants to harden it for production, use
-  pg-data-stabilize instead.
+  Set up a PostgreSQL-first ingestion and exploration project from data an
+  external partner, client or government agency sent, or migrate a Pydantic +
+  Parquet project to PostgreSQL-first (inventory, schemas, data reload,
+  archiving, CLAUDE.md update, cleanup report). Triggers on "I received data
+  from the partner", "set up ingestion", "new project from client data", "load
+  these files", "the client sent CSVs/Excel", "set up the database for this
+  project", "create the schemas for partner data", even "let's explore this"
+  over dropped files; any loading of external files into PostgreSQL; an ML
+  setup with entities/events, ontology tables, temporal cross-validation or
+  Triage/DSSG methodology; and "migrate to PostgreSQL-first", "switch to
+  pg-first", "drop the Pydantic approach", "stop using Parquet", "migrate this
+  project". Data already in PostgreSQL that needs production hardening is
+  pg-data-stabilize.
 effort: high
 ---
 
@@ -34,6 +28,10 @@ clients) is messy, inconsistent, and poorly documented. Defining schemas or cont
 before seeing the data wastes time. PostgreSQL is a better exploration environment than
 pandas because SQL is more expressive for data profiling, and the data is immediately
 queryable by anyone on the team.
+
+## Pipeline Orchestration (hard requirement)
+
+All loading, transformation, and computation code this skill produces must run inside a pipeline orchestrator — **Dagster** (default, asset-based, Python-native) or **Snakemake** (rule-based, Make-like) — with **dbt** as the SQL transformation layer. Even the initial partner-data load belongs in a Dagster asset or a Snakemake rule, not in a hand-run `psql -c "\copy ..."` one-liner. Manual `python script.py` / `psql -f file.sql` / shell loops are forbidden for anything re-runnable; `pg_cron` is reserved for tiny in-database housekeeping that does not touch external systems. See `pipeline-check/references/orchestration-standard.md` for the full contract, exemptions, and audit checklist.
 
 ## When to use this skill
 
@@ -75,8 +73,12 @@ predictive features):
 
 ```bash
 psql "$DATABASE_URL" -f scripts/create_ontology_tables.sql
-psql "$DATABASE_URL" -f scripts/create_model_registry.sql
 ```
+
+Do **not** create a local model-governance schema here. Model governance
+(model registry, predictions, evaluations) lives in triage-pg's per-project
+`triage.*` schema, created by `triage db upgrade` when the ML phase starts —
+see the `ml-implement` skill.
 
 ### Step 2: Load source data to raw
 
@@ -218,11 +220,15 @@ If the project involves ML, also run:
 
 ```bash
 psql "$DATABASE_URL" -f scripts/create_ontology_tables.sql
-psql "$DATABASE_URL" -f scripts/create_model_registry.sql
 ```
 
-Read `references/ml_pipeline.md` for the full ML methodology (temporal
-cross-validation, feature store patterns, Triage integration).
+Model governance (registry, predictions, evaluations) is **not** created here —
+it lives in triage-pg's per-project `triage.*` schema, provisioned by
+`triage db upgrade` when the ML phase starts (see `ml-implement`).
+
+Read `references/ml_pipeline.md` for how discovery's `clean.*`/`ontology.*`
+tables feed the ML phase, and pointers into the `ml-*` skills that own the
+methodology (temporal cross-validation, feature synthesis, model governance).
 
 ### 1b. Produce a data receipt for the partner
 
@@ -400,6 +406,12 @@ Pick entities that represent different trajectories: one "normal," one with many
 events, one with suspicious gaps. Include the narratives in the technical logbook
 or share directly with the partner.
 
+> **After the ontology + cohort/label exist**, the plotted, ontology-aware
+> successor to this SQL profiling is the `eda` skill — entity/event/outcome/label
+> and base-rate-over-time charts as an org report. This section is raw-table,
+> pre-ontology, SQL-only; `eda` is the next pass once entities/events/labels are
+> defined and before `ml-implement`.
+
 ### 5. Build the clean schema
 
 Move validated data from `raw` to `clean`:
@@ -442,15 +454,20 @@ where source_table = 'raw.file_2024'
 
 ### 6. Build the ontology (ML projects)
 
-If this is an ML project, **hand off to the pg-ml-pipeline skill**.
-That skill handles the full ML problem definition: ontology, cohort, labels,
-temporal splits, feature groups, model governance, and bias audits.
+If this is an ML project, the discovery skill's job ends at clean/ontology
+tables. Hand off along the ML track:
 
-The discovery skill's job ends at clean data. The ML skill takes over from there.
+1. **`ml-formalization`** — formalize the problem (cohort, label, outcome,
+   temporal validity) and operationalize it into a greenfield-format config.
+2. **`pg-ml-pipeline`** — author the config's `cohort_config` / `label_config`
+   / feature blocks against the `clean.*`/`ontology.*` tables discovery built.
+3. **`ml-implement`** — run it on triage-pg (`triage run <config>`), which
+   provisions the per-project `triage.*` governance schema.
 
-If pg-ml-pipeline is not available, read `references/ml_pipeline.md` for
-a basic ontology setup, but the full ML pipeline is better handled by the
-dedicated skill.
+The clean/ontology tables are exactly what triage-pg's `sources:` block
+declares — that seam is documented in `references/ml_pipeline.md`. Model
+governance, training, and evaluation are owned by the `ml-*` skills and
+triage-pg, never by this skill.
 
 ### 7. Generate the project CLAUDE.md
 

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TÍTULO}}</title>
+<!-- ml-partner-report skeleton. Section contents: references/sections.md.
+     Charts: scripts/svg_charts.py (inline SVG, hover via <title>, no script). -->
+<style>
+:root{--tinta:#1F2933;--tenue:#5F6B7A;--reja:#E4E7EB;--azul:#2F6FB5;--naranja:#C2700A;--fondo:#FBFBFA;--panel:#fff}
+*{box-sizing:border-box} html{scroll-behavior:smooth}
+body{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--tinta);background:var(--fondo);margin:0;line-height:1.55;font-size:16px}
+main{max-width:980px;margin:0 auto;padding:0 20px 80px}
+header.p{max-width:980px;margin:0 auto;padding:44px 20px 8px}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px} .sub{color:var(--tenue);font-size:17px;margin:0 0 6px} .meta{color:var(--tenue);font-size:13px}
+nav{position:sticky;top:0;background:rgba(251,251,250,.96);border-bottom:1px solid var(--reja);z-index:5}
+nav div{max-width:980px;margin:0 auto;padding:8px 20px;display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13.5px}
+nav a{color:var(--azul);text-decoration:none;white-space:nowrap} nav a:hover{text-decoration:underline}
+section{padding-top:22px} h2{font-size:24px;margin:38px 0 4px;padding-top:14px;border-top:2px solid var(--tinta)} h2 small{display:block;font-size:15px;font-weight:400;color:var(--tenue);margin-top:2px}
+h3{font-size:18px;margin:30px 0 6px} h4{font-size:15.5px;margin:20px 0 4px} h5{font-size:14px;margin:0 0 6px;font-weight:600}
+p{margin:8px 0 10px} ul,ol{margin:6px 0 12px;padding-left:22px} li{margin:3px 0}
+.tw{overflow-x:auto;margin:10px 0 16px} table{border-collapse:collapse;font-size:14px;width:100%;background:var(--panel)}
+th,td{padding:7px 10px;border-bottom:1px solid var(--reja);text-align:left;vertical-align:top} th{font-weight:600;font-size:13px;color:var(--tenue);border-bottom:1.5px solid #C5CBD3}
+table.n td:not(:first-child),table.n th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+table.form td:first-child{width:210px;white-space:normal}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:16px 0}
+.tj{background:var(--panel);border:1px solid var(--reja);border-radius:10px;padding:14px 16px}
+.tj .q{font-size:13px;color:var(--tenue);margin-bottom:2px} .tj .t{font-weight:600;font-size:15.5px;margin-bottom:8px}
+.tj .num{font-size:34px;font-weight:650;line-height:1;letter-spacing:-.5px} .tj .num small{font-size:14px;font-weight:400;color:var(--tenue);letter-spacing:0}
+.tj .vs{font-size:13.5px;color:var(--tenue);margin-top:6px} .tj a{font-size:13px;color:var(--azul)}
+.caja{border-left:4px solid var(--azul);background:#EEF4FB;padding:10px 14px;margin:14px 0;border-radius:0 6px 6px 0;font-size:15px}
+.caja.ojo{border-color:var(--naranja);background:#FDF4E7} .caja.gris{border-color:#9AA0A6;background:#F1F3F5}
+figure{margin:14px 0 18px;background:var(--panel);border:1px solid var(--reja);border-radius:10px;padding:14px 16px 10px} figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--tenue);margin-top:6px}
+svg text{font-family:inherit} svg .t{font-size:11px;fill:#5F6B7A} svg .v{font-size:11.5px;fill:#1F2933;font-weight:600} svg .b{font-size:11px;fill:#1F2933}
+.ley{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--tenue);margin-bottom:4px} .ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px} .dos figure{margin:6px 0}
+.glos dt{font-weight:600;margin-top:8px} .glos dd{margin:0 0 4px 0;color:#333}
+.pasos{counter-reset:p;list-style:none;padding:0} .pasos li{counter-increment:p;padding:6px 0 6px 40px;position:relative} .pasos li:before{content:counter(p);position:absolute;left:0;top:6px;width:26px;height:26px;border-radius:50%;background:var(--tinta);color:#fff;font-size:13px;font-weight:600;text-align:center;line-height:26px}
+footer{max-width:980px;margin:0 auto;padding:16px 20px 40px;border-top:1px solid var(--reja);color:var(--tenue);font-size:13px}
+@media print{nav{display:none} figure,.tj,.caja{break-inside:avoid} body{font-size:12.5px}}
+</style>
+</head>
+<body>
+<header class="p">
+  <h1>{{TÍTULO}}</h1>
+  <p class="sub">Qué preguntas contestan, con qué datos, cómo se probaron y qué encontramos</p>
+  <p class="meta">{{EQUIPO}} · {{FECHA}} · {{NOTA DE PRIVACIDAD: qué salió y qué no de la infraestructura del socio}}</p>
+</header>
+<nav><div>
+  <a href="#resumen">Resumen</a><a href="#leer">Cómo leerlo</a><a href="#metodo">Cómo trabajamos</a>
+  <!-- one link per question: <a href="#Q1">Q1 · tema</a> -->
+  <a href="#equidad">Equidad</a><a href="#sigue">Qué sigue</a>
+</div></nav>
+<main>
+
+<section id="resumen">
+<h2>Resumen<small>{{UNA FRASE CON EL RESULTADO DE CONJUNTO}}</small></h2>
+<p>{{Qué produce cada modelo (una lista ordenada) y qué dice la cifra grande de cada tarjeta.}}</p>
+<div class="tarjetas">
+  <!-- one card per question -->
+  <div class="tj"><div class="q">{{QUIÉN ENTRA}}</div><div class="t">{{LA PREGUNTA}}</div>
+    <div class="num">{{PRECISIÓN EN EL CORTE}} <small>de cada 100</small></div>
+    <div class="vs">al azar: {{TASA BASE}} · {{lista simple: N}}</div>
+    <a href="#Q1">ver detalle →</a></div>
+</div>
+<p>{{Tres cosas que hay que tener presentes al leer estas cifras.}}</p>
+<ul><li>{{predice a quién le pasa, no a quién se le cambia el desenlace}}</li><li>{{qué incluye «al azar»}}</li><li>{{dónde la etiqueta no se observa para todos}}</li></ul>
+</section>
+
+<section id="leer">
+<h2>Cómo leer este informe<small>{{N}} términos que se repiten</small></h2>
+<dl class="glos">
+  <!-- Fixed list in references/sections.md § Cómo leer este informe. Each term: definition + one example from this partner. -->
+</dl>
+</section>
+
+<section id="metodo">
+<h2>Cómo trabajamos<small>El mismo procedimiento para los {{N}} modelos</small></h2>
+<ol class="pasos"><!-- six steps, references/sections.md § Cómo trabajamos --></ol>
+<div class="tw"><table class="n"><thead><tr><th>modelo</th><th>periodo de prueba</th><th>tamaño de la prueba</th><th>tasa base</th><th>variables</th><th>modelos entrenados</th></tr></thead><tbody></tbody></table></div>
+
+<h3 id="elegir">Cómo se elige el modelo</h3>
+<!-- Filtro 1 (four rules table) · Filtro 2 (six checks table) · La condición de equidad -->
+
+<h3 id="leerinfo">Cómo leer «qué información usa» y «dónde se equivoca»</h3>
+<!-- the three cautions + para qué sí sirve + qué no contesta -->
+</section>
+
+<!-- ================= one section per question ================= -->
+<section id="Q1">
+<h2>{{Q1}} · {{¿PREGUNTA?}}<small>Para {{la decisión que apoya}}</small></h2>
+
+<h3>La pregunta</h3>
+<div class="tw"><table class="form"><thead><tr><th></th><th></th></tr></thead><tbody>
+  <tr><td><b>¿Cada cuándo se decide?</b></td><td></td></tr>
+  <tr><td><b>¿Quién entra?</b></td><td></td></tr>
+  <tr><td><b>¿Qué sale?</b></td><td></td></tr>
+  <tr><td><b>¿Qué se mide?</b></td><td>{{una línea}} <a href="#Q1-etiqueta">La etiqueta</a>.</td></tr>
+  <tr><td><b>¿Para qué?</b></td><td></td></tr>
+</tbody></table></div>
+
+<h3>La cohorte</h3>
+<div class="dos">
+  <figure><h5>{{TITULAR DEL VOLUMEN}}</h5><!-- bars(volumen por periodo, fmt=num) --><figcaption></figcaption></figure>
+  <figure><h5>{{TITULAR POR SEGMENTO O PERFIL}}</h5><!-- bars / hbars --><figcaption></figcaption></figure>
+</div>
+
+<h3 id="Q1-etiqueta">La etiqueta</h3>
+<div class="tw"><table class="form"><tbody>
+  <tr><td><b>Cuenta como «sí»</b></td><td></td></tr>
+  <tr><td><b>Cuenta como «no»</b></td><td></td></tr>
+  <tr><td><b>Plazo</b></td><td></td></tr>
+  <tr><td><b>Cuándo se conoce</b></td><td></td></tr>
+  <tr><td><b>Quién queda sin etiqueta</b></td><td></td></tr>
+</tbody></table></div>
+<figure><h5>{{TITULAR: TASA BASE Y PARTE SIN ETIQUETA}}</h5>
+  <!-- legend([(AZUL,"sí ocurrió"),(AZUL_CLARO,"no ocurrió"),("#D5D9DE","sin etiqueta")]) + label_stack(...) -->
+  <figcaption>Cada barra es la cohorte de un periodo de prueba. El número es la tasa base: de los que tienen etiqueta, qué parte dijo «sí».</figcaption></figure>
+<div class="tw"><table class="n"><thead><tr><th>corte</th><th>entrenamiento: filas</th><th>tasa base</th><th>prueba: filas</th><th>tasa base</th><th>sin etiqueta</th></tr></thead><tbody></tbody></table></div>
+
+<h3>Resultado</h3>
+<div class="dos">
+  <figure><h5>{{TITULAR DE DECILES}}</h5><!-- bars(deciles, ref=("todos: X %", base)) --><figcaption></figcaption></figure>
+  <figure><h5>Los algoritmos que compitieron</h5><!-- hbars(promedio en el corte) --><figcaption></figcaption></figure>
+</div>
+<figure><h5>Curva de Rayid: {{TITULAR}}</h5>
+  <!-- legend([(AZUL,"precisión"),(NARANJA,"cobertura"),(GRIS,"tasa base")]) + rayid(curve) -->
+  <figcaption>{{modelo elegido}}, fecha de prueba {{AAAA-MM-DD}}, {{N}} {{unidades}}. La línea punteada vertical marca el corte de trabajo. <a href="#leer-rayid">Cómo leerla</a>.</figcaption></figure>
+<ul><li>{{precisión y cobertura en el corte; dónde la precisión cae al doble de la tasa base; qué compra duplicar la lista}}</li></ul>
+<figure><h5>Todos los algoritmos que corrimos, periodo por periodo</h5><!-- legend + lines(...) --><figcaption></figcaption></figure>
+<div class="tw"><table class="n"><!-- four rules × algorithms, ★ and finalists --></table></div>
+<p class="meta">★ = el mejor según esa regla. {{Coinciden o no; finalistas}}.</p>
+
+<h3>{{¿Cuántos al día? — la lista a tamaños fijos}}</h3>
+<div class="tw"><table class="n"></table></div>
+
+<h3>Qué información usa para ordenar, y dónde se equivoca</h3>
+<p class="meta">Son señales para ordenar, no causas ni factores sobre los que se pueda intervenir, y no se suman. <a href="#leerinfo">Cómo leer esta parte</a>.</p>
+<figure><h5>¿De qué información depende el orden? El modelo sin cada grupo de variables</h5><!-- hbars, NARANJA where it drops ≥ 2 points --><figcaption></figcaption></figure>
+<h4>Quiénes son los señalados</h4>
+<div class="tw"><table class="n"><thead><tr><th></th><th>los señalados</th><th>el resto</th></tr></thead><tbody></tbody></table></div>
+<ul>
+  <li><b>Dónde se equivoca</b>: </li>
+  <li><b>Lo que esto no dice</b>: </li>
+  <li><b>{{Sin señales de fuga | La fuga encontrada}}</b></li>
+</ul>
+<div class="caja gris"><b>Qué proponemos.</b> {{uso + piloto}}<br><b>Pendiente de {{SOCIO}}:</b> </div>
+</section>
+
+<section id="equidad"><h2>Equidad<small></small></h2></section>
+<section id="sigue"><h2>Qué sigue<small>Lo que está en curso, lo que hay que decidir y lo que necesitamos de {{SOCIO}}</small></h2></section>
+</main>
+
+<footer>
+  <p>{{EQUIPO}} · {{FECHA}} · {{CONTACTO}}</p>
+</footer>
+</body>
+</html>

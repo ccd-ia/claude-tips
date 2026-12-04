@@ -1,3 +1,9 @@
+> **Methodology reference — the concepts here are substrate-agnostic and fully
+> current.** Where examples below show `ml.cohort` / `ml.temporal_splits` DDL,
+> that is the pre-triage-pg hand-rolled substrate: in a triage-pg project the
+> same point-in-time discipline is expressed in the `experiment.yaml` config
+> blocks and enforced inside `triage run` — do NOT create `ml.*` objects.
+
 # States, Knowledge Date, and Point-in-Time Correctness
 
 This is the most important reference document in the ML pipeline skill.

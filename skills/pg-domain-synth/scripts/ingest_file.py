@@ -26,14 +26,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-try:
-    import psycopg
-
-    PSYCOPG_VERSION = 3
-except ImportError:
-    import psycopg2 as psycopg
-
-    PSYCOPG_VERSION = 2
+import psycopg
 
 SCHEMA = "raw_synthetic"
 
@@ -158,12 +151,9 @@ def ingest_csv(filepath: str, database_url: str, generation_id: str) -> dict | N
     """
 
     with open(filepath, "r", encoding="utf-8", errors="replace") as f:
-        if PSYCOPG_VERSION == 3:
-            with cur.copy(copy_sql) as copy:
-                while data := f.read(8192):
-                    copy.write(data.encode("utf-8"))
-        else:
-            cur.copy_expert(copy_sql, f)
+        with cur.copy(copy_sql) as copy:
+            while data := f.read(8192):
+                copy.write(data.encode("utf-8"))
 
     conn.commit()
 

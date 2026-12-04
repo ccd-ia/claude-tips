@@ -19,14 +19,7 @@ import os
 import re
 from pathlib import Path
 
-try:
-    import psycopg
-
-    PSYCOPG_VERSION = 3
-except ImportError:
-    import psycopg2 as psycopg
-
-    PSYCOPG_VERSION = 2
+import psycopg
 
 
 def sanitize_table_name(filename: str) -> str:
@@ -134,12 +127,9 @@ def load_csv(
     """
 
     with open(filepath, "r", encoding="utf-8", errors="replace") as f:
-        if PSYCOPG_VERSION == 3:
-            with cur.copy(copy_sql) as copy:
-                while data := f.read(8192):
-                    copy.write(data.encode("utf-8"))
-        else:
-            cur.copy_expert(copy_sql, f)
+        with cur.copy(copy_sql) as copy:
+            while data := f.read(8192):
+                copy.write(data.encode("utf-8"))
 
     conn.commit()
 
@@ -155,6 +145,7 @@ def load_excel(
     table_name: str,
     filepath: str,
     columns: list[str],
+    database_url: str,
     sheet_name=None,
 ):
     """Load an Excel file via pandas with dtype=str."""
@@ -168,11 +159,14 @@ def load_excel(
     df.columns = columns  # Use sanitized column names
     df["_source_file"] = Path(filepath).name
 
-    # Use SQLAlchemy for pandas to_sql
+    # Use SQLAlchemy for pandas to_sql (psycopg v3 dialect). Use the caller's
+    # database_url directly rather than reconstructing it from conn — psycopg's
+    # conn.info.dsn returns libpq keyword form and masks the password.
     from sqlalchemy import create_engine
 
-    db_url = conn.info.dsn if PSYCOPG_VERSION == 3 else conn.dsn
-    engine = create_engine(db_url.replace("postgresql://", "postgresql+psycopg2://"))
+    engine = create_engine(
+        database_url.replace("postgresql://", "postgresql+psycopg://")
+    )
 
     df.to_sql(
         table_name,
@@ -187,7 +181,14 @@ def load_excel(
     return len(df)
 
 
-def load_json(conn, schema: str, table_name: str, filepath: str, columns: list[str]):
+def load_json(
+    conn,
+    schema: str,
+    table_name: str,
+    filepath: str,
+    columns: list[str],
+    database_url: str,
+):
     """Load a JSON or JSONL file."""
     import json
 
@@ -207,8 +208,9 @@ def load_json(conn, schema: str, table_name: str, filepath: str, columns: list[s
 
     from sqlalchemy import create_engine
 
-    db_url = conn.info.dsn if PSYCOPG_VERSION == 3 else conn.dsn
-    engine = create_engine(db_url.replace("postgresql://", "postgresql+psycopg2://"))
+    engine = create_engine(
+        database_url.replace("postgresql://", "postgresql+psycopg://")
+    )
 
     df.to_sql(
         table_name,
@@ -260,10 +262,7 @@ def ingest_file(
     print(f"  Target:  {schema}.{table_name}")
 
     # Connect
-    if PSYCOPG_VERSION == 3:
-        conn = psycopg.connect(database_url)
-    else:
-        conn = psycopg.connect(database_url)
+    conn = psycopg.connect(database_url)
 
     # File metadata
     file_size = os.path.getsize(filepath)
@@ -284,7 +283,9 @@ def ingest_file(
         df_head = pd.read_excel(filepath, **kwargs)
         headers = list(df_head.columns)
         columns = create_raw_table(conn, schema, table_name, headers, filename)
-        rows = load_excel(conn, schema, table_name, filepath, columns, sheet_name)
+        rows = load_excel(
+            conn, schema, table_name, filepath, columns, database_url, sheet_name
+        )
 
     elif ext in (".json", ".jsonl", ".geojson"):
         import json
@@ -310,7 +311,7 @@ def ingest_file(
             else:
                 headers = list(data.keys())
         columns = create_raw_table(conn, schema, table_name, headers, filename)
-        rows = load_json(conn, schema, table_name, filepath, columns)
+        rows = load_json(conn, schema, table_name, filepath, columns, database_url)
 
     else:
         print(f"  Unsupported format: {ext}")

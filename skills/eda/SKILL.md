@@ -1,22 +1,17 @@
 ---
 name: eda
 description: >
-  Ontology-aware exploratory data analysis (EDA) for an ML problem — produce the
-  entity / event / outcome / label / base-rate temporal profile, with plots, as an
-  org-mode report, BEFORE modeling. Use this skill when the user wants to "explore
-  the data", run EDA, plot distributions and missingness, or — the spine — chart
-  each entity (count, type, behavior over time), each event type (volume, mix over
-  time), the outcome over time (realized result of an action), the label over time
-  (the forward-looking target), and the baseline / base rate over time. Triggers on
-  "EDA", "exploratory data analysis", "explore the data", "data exploration",
-  "base rate over time", "label over time", "outcome over time", "is the label
+  Ontology-aware EDA for an ML problem, as an org-mode report with plots,
+  BEFORE modeling: distributions, missingness, and the temporal profile of
+  each entity, event type, outcome, label and base rate. Triggers on "EDA",
+  "exploratory data analysis", "explore the data", "data exploration", "base
+  rate over time", "label over time", "outcome over time", "is the label
   stable", "entity/event profile", "plot the cohort", "look at the data before
-  modeling", "distribution of the label", "data audit before training". Runs AFTER
-  entities/events/labels are defined (pg-domain-model / ml-formalization /
-  pg-ml-pipeline) and data is in clean.*/ontology.* tables; BEFORE ml-implement.
-  Complements pg-data-discovery (raw-table SQL profiling, pre-ontology, no plots).
-  Do NOT use for post-model diagnostics (pg-post-model) or model selection
-  (ml-evaluate).
+  modeling", "distribution of the label", "data audit before training". Runs
+  after pg-domain-model / ml-formalization / pg-ml-pipeline have defined
+  entities and labels and the data is in clean.*/ontology.* tables, before
+  ml-implement. Raw-table SQL profiling is pg-data-discovery. Not for
+  post-model diagnostics (pg-post-model) or model selection (ml-evaluate).
 user-invocable: true
 effort: high
 ---
@@ -44,16 +39,27 @@ time series exposes.
 | `pg-post-model` | **Post-selection** single-model deep dive | diagnostic report |
 
 `eda` runs after `ml-formalization` (which defines entity, event, label, cohort,
-baselines) and after `pg-ml-pipeline` has materialized the ontology / cohort /
-label tables — and before `ml-implement` trains anything.
+baselines) and after `pg-ml-pipeline` has authored the cohort/label config
+blocks. Note the materialization seam: `pg-ml-pipeline` authors config, it does
+NOT run anything — `triage.cohorts` / `triage.labels` only materialize when
+`triage run` executes (cohort→labels→matrix→model is one pipeline). So the
+label/base-rate sections of this report read `triage.*` **after a first
+(small-grid, throwaway) `triage run`**; the entity/event sections need only
+`ontology.*` and run before any training. Profiling that first run's cohort and
+labels BEFORE trusting a real grid is exactly the point of this gate.
 
 ## Prerequisites
 
 - Entities + events in `ontology.entities` / `ontology.events` (or the project's
   `clean.*` equivalents), with an entity key and an event timestamp.
-- Cohort + labels materialized (`ml.cohort`, `ml.labels`, or the project's
-  `results.*`) keyed by `(entity_id, as_of_date)`.
-- The `as_of_dates` table (the prediction times).
+- Cohort + labels materialized in triage-pg's `triage.*` schema
+  (`triage.cohorts` keyed by `(cohort_hash, entity_id, as_of_date)`;
+  `triage.labels` keyed by `(label_hash, entity_id, as_of_date, label_timespan)`
+  with the realized target in `outcome`). Substrate-agnostic: any project whose
+  cohort/label tables follow the same `(entity_id, as_of_date)` grain works.
+- The prediction times (`as_of_date`) — read from `triage.cohorts` /
+  `triage.labels`; there is no separate `as_of_dates` table in triage-pg (the
+  as-of dates are the distinct `as_of_date` values in those tables).
 - The `ml-formalization` document — for the **Prior** and **Common-Sense**
   baselines and the label definition (window, horizon).
 - Python with pandas, matplotlib, sqlalchemy. Plots → `plots/`. Output is `.org`,
@@ -175,13 +181,31 @@ standard's exemptions); the moment it's re-run, promote it to an asset.
 - ❌ Treating a feature perfectly correlated with the label as "great signal" →
   it's usually leakage; investigate before celebrating.
 
+## HTML report twin (`--html`, optional)
+
+The org report above is the primary, org→PDF deliverable. When invoked with
+`--html` (or the user asks for a shareable HTML version), ALSO render an
+`analysis`-mode report via the `html-report` skill:
+
+- Mirror the report spine (entities / events / outcome / label / base-rate /
+  missingness / findings).
+- Inline every plot from `plots/` as base64 (or inline SVG) so the file is
+  self-contained — this is the win over the org+separate-PNG view.
+- Lead with the **Findings** as the TL;DR box (it's the payload).
+- export `prompt` = the temporal-CV / label-maturity / leakage findings, to feed
+  `ml-formalization`.
+- File: `/tmp/cc_report_analysis_eda-<cohort>_<ts>.html` (auto-opens via the hook).
+
+This AUGMENTS the org report; it never replaces it, and the org→PDF path
+(`org-export`) is unchanged.
+
 ## Integration
 
 | Related skill | Relationship |
 |---|---|
 | `pg-data-discovery` | **Upstream** — raw→clean profiling; this is the ontology-aware, plotted successor |
 | `ml-formalization` | **Bidirectional** — supplies the label/baseline definitions; EDA findings refine its temporal-CV and label-maturity choices |
-| `pg-ml-pipeline` | **Upstream** — materializes the cohort/label/ontology tables this reads |
+| `pg-ml-pipeline` | **Upstream** — authors the cohort/label config blocks; the `triage.*` tables this reads materialize on the first `triage run` |
 | `featurizer-dfs` | **Sibling** — `FeaturizerViz` covers feature-matrix plots; this covers the pre-feature entity/event/label profile |
 | `ml-implement` | **Downstream** — trains once EDA clears the data |
 | `org-export` | **Downstream** — exports the report to PDF |

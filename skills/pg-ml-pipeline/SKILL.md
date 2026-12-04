@@ -1,54 +1,131 @@
 ---
 name: pg-ml-pipeline
 description: >
-  Set up a complete ML problem definition and pipeline following the Triage/DSSG
-  methodology, entirely in PostgreSQL. Use this skill whenever the user wants to
-  define an ML problem on data that already lives in PostgreSQL — including defining
-  entities, events, cohorts, labels, temporal features, as-of dates, temporal
-  cross-validation, and model governance. Triggers include: "set up the ML pipeline",
-  "define the prediction problem", "create the ontology", "set up temporal
-  cross-validation", "define entities and events", "what am I predicting",
-  "set up features", "configure Triage", "create the experiment config", "define
-  the label", "define the cohort", "set up model governance", "bias audit",
-  "as-of date", "temporal splits", "feature store", or any indication the user
-  wants to formalize an ML problem on existing data. Also trigger when the user
-  has clean data in PostgreSQL (from pg-data-discovery) and says "now let's do ML"
-  or "build a model for this". This skill assumes data is already in PostgreSQL
-  (at minimum in clean.* tables). If the user hasn't loaded data yet, suggest
-  pg-data-discovery first. If the user wants to harden a pipeline for production,
-  suggest pg-data-stabilize.
+  Author the config blocks of a triage-pg experiment.yaml (Triage/DSSG
+  methodology) on data already in PostgreSQL: cohort_config and label_config
+  SQL with {as_of_date}/{label_timespan} placeholders, the feature_config
+  ER-graph, and grid_config's baseline floor, with temporal-leakage discipline
+  (knowledge_date vs occurred_date, as-of dates, base rates). Produces config
+  and SQL; triage-pg runs it. Triggers on "set up the ML pipeline", "write the
+  cohort_config", "write the label_config", "define the feature_config",
+  "define entities and events", "what am I predicting", "write the cohort
+  SQL", "write the label SQL", "as-of date", "base rate", or "now let's do ML"
+  / "build a model for this" on clean PostgreSQL data. A document-only "define
+  the label/cohort" is ml-formalization; running the full experiment.yaml is
+  ml-implement. Data not loaded yet: pg-data-discovery. Production hardening:
+  pg-data-stabilize.
 effort: high
 ---
 
-# PostgreSQL ML Pipeline
+# PostgreSQL ML Pipeline (triage-pg config authoring)
 
-This skill sets up a complete ML problem definition and execution pipeline
-following the Triage/DSSG methodology, implemented entirely in PostgreSQL
-with Python only at the model training boundary.
+This skill authors the ML problem definition — and the specific config blocks
+that drive it — for **triage-pg** (`github.com/ccd-ia/triage-pg`), the
+PostgreSQL-native rewrite of DSSG Triage. Its output is an `experiment.yaml`:
+one config file that triage-pg runs end-to-end with a single CLI invocation.
 
 The philosophy: an ML problem is not "train a model." It is a precise
 definition of *who* you're predicting about (entities), *what* happened to
 them (events), *when* you're making predictions (as-of dates), *what* you're
 predicting (labels), *who* qualifies for prediction (cohorts), and *what*
 information you're allowed to use (temporal features). Getting this right
-matters more than model selection.
+matters more than model selection — and it is exactly the part triage-pg does
+**not** do for you. This skill owns the *methodology*; triage-pg owns the
+*execution*.
+
+## Two layers: what this skill does vs. what triage-pg does
+
+**This skill (methodology — you author it):**
+
+- The problem statement (entity / event / decision point / action / horizon),
+  including `problem_type` and the `task_framing` tag.
+- The `cohort_config` SQL block (name + SQL with `{as_of_date}`).
+- The `label_config` SQL block (name + SQL with `{as_of_date}` / `{label_timespan}`).
+- The `feature_config` ER-graph (via the `featurizer-dfs` skill).
+- The **baseline floor** entries of `grid_config` — every grid carries at least
+  one trivial model per `problem_type` (Step 7), plus the target-history keys
+  (`history_query` / `target_history_lags` / `history_series_width`) when
+  time-series baselines are in the grid.
+- The leakage discipline: `knowledge_date` vs `occurred_date`, states, base rates.
+
+**triage-pg (execution — handed off, NOT authored here):**
+
+- Temporal CV splits → the `temporal_config` block.
+- Feature matrix / point-in-time aggregation → the featurizer, driven by
+  `feature_config`.
+- Model governance, predictions, evaluations → the per-project `triage.*` schema.
+- Training → `uv run triage run <experiment.yaml> --project-path <dir>`.
+- Evaluation / audition / bias audit → triage-pg's in-PG eval + the
+  `ml-evaluate` skill.
+
+Everything downstream of these config blocks is triage-pg's job. Do not
+hand-roll a feature matrix, a temporal-split generator, a governance schema, or
+a training loop — those existed in earlier versions of this skill and are now
+dead weight.
+
+## Pipeline Orchestration (hard requirement)
+
+The config this skill authors feeds a **triage-pg** run, and that run must be
+orchestrated, not launched by hand. The downstream `uv run triage run
+<experiment.yaml>` is wrapped as a **Dagster** op (default) or a **Snakemake**
+rule, with **dbt** owning the `raw → clean → ontology` SQL transformation layer
+that produces the tables the cohort/label SQL reads from. Manual `psql -f ...`
+or a bare `triage run` as a user-facing pipeline entrypoint is forbidden — wrap
+it in a Dagster asset. `pg_cron` is reserved for in-database housekeeping only.
+See `pipeline-check/references/orchestration-standard.md` for the full contract.
 
 ## Prerequisites
 
-- Data loaded in PostgreSQL (at minimum `clean.*` tables from pg-data-discovery)
-- PostgreSQL extensions: `uuid-ossp`, `postgis` (if spatial), `pg_trgm`
+- Source data already in PostgreSQL as `raw → clean → ontology.*` tables
+  (that's the `pg-data-discovery` skill's job — see Step 2). The cohort and
+  label SQL you author here read from `ontology.*`.
+- triage-pg installed and reachable via `uv run triage` in the project. New
+  projects pin it in `pyproject.toml`:
+
+  ```toml
+  [project]
+  dependencies = [
+    "triage @ git+https://github.com/ccd-ia/triage-pg.git@v1.1.0",
+  ]
+  ```
+
+  (match the tag to the current `version` in triage-pg's `pyproject.toml`).
+  Optional extras when needed: `survival` (scikit-survival + in-PG C-index),
+  `baselines` (statsmodels, for the exponential-smoothing time-series floors),
+  `dashboard`, `oidc`, `cloud` (awscrt / botocore[crt]), plus `dev` / `test`
+  for hacking on triage-pg itself. Bootstrap order in a fresh project database:
+  `triage db upgrade` → `triage analyze-config <cfg>` → `triage run <cfg>`
+  (`ml-implement` owns the run).
 - Understanding of the domain: what decision will the model support?
+
+## The canonical example
+
+The reference config to imitate lives at
+`~/projects/triage/example/dirtyduck/experiment.yaml` (siblings cover the other
+problem types: `experiment-regression.yaml`, `experiment-survival.yaml`,
+`experiment-eis.yaml`, `experiment-visits.yaml`, …). Its blocks:
+`problem_type`, `task_framing`, `temporal_config`, `cohort_config`,
+`label_config`, `feature_config`, `grid_config`, `sources`,
+`imputation_config`. This skill authors `problem_type` and `task_framing`
+(via Step 1), `cohort_config`, `label_config`, `feature_config`, and the
+baseline floor of `grid_config` (Step 7); the rest are triage-pg / featurizer
+concerns you pass through. The authoritative key-by-key reference is
+`~/projects/triage/docs-site/src/content/docs/reference/configuration.md`
+(drift-guarded by a test — trust it over older docs); the validator warns on
+any top-level key it doesn't know.
 
 ## Step-by-step workflow
 
-The workflow mirrors the problem definition process used in DSSG projects
-and codified in Triage. Each step produces concrete SQL artifacts.
+The workflow mirrors the problem-definition process used in DSSG projects and
+codified in Triage. The concrete deliverable is the set of `experiment.yaml`
+config blocks below.
 
 ### Step 1: Define the problem statement
 
-Before writing any code, answer these questions with the user. These are
-the most important decisions in the entire ML pipeline — everything else
-follows from them.
+Before writing any config, answer these questions with the user. These are the
+most important decisions in the entire ML pipeline — everything else follows
+from them, and they map directly onto `problem_type` + `temporal_config` +
+`label_config`.
 
 Read `references/problem_definition.md` for detailed guidance on each question.
 
@@ -64,7 +141,7 @@ Read `references/problem_definition.md` for detailed guidance on each question.
    - Example: "container is held for extended inspection (>72 hours)"
 
 3. **Decision point**: When do we need the prediction?
-   - The moment when someone must act on the prediction
+   - The moment when someone must act on the prediction — the *as-of date*
    - Example: "at the moment the container arrives at port"
 
 4. **Action**: What will someone do differently with the prediction?
@@ -72,440 +149,335 @@ Read `references/problem_definition.md` for detailed guidance on each question.
    - Example: "prioritize high-risk containers for immediate inspection"
 
 5. **Time horizon**: How far into the future are we predicting?
-   - The label window — how long after the decision point do we observe the outcome?
+   - The label window — how long after the decision point do we observe the
+     outcome? This becomes `{label_timespan}` in `label_config` and
+     `training_label_timespans` in `temporal_config`.
    - Example: "within 7 days of arrival"
 
-Generate the experiment config from these answers:
+The answers set `problem_type` — one of `classification`, `regression_ranking`
+(the primary continuous path: rank entities by the predicted value),
+`regression`, or `survival` (all four are fully runnable in triage-pg) — and
+seed the `temporal_config` block that triage-pg owns (see Step 5). They also
+set the identity-neutral **`task_framing`** tag — `early_warning` |
+`resource_prioritization` | `visit_level` — which names the observation regime
+(who gets a label and why) without changing the experiment's identity.
 
-```bash
-python3 scripts/generate_experiment_config.py \
-    --entity "container" \
-    --event "extended_inspection" \
-    --decision-point "arrival" \
-    --action "prioritize for inspection" \
-    --horizon "7 days" \
-    --output experiment_config.yaml
-```
+### Step 2: Source data lives in ontology.* (pg-data-discovery's job)
 
-### Step 2: Set up the ontology
+This skill does **not** build the ontology. Getting source files into
+`raw → clean → ontology.*` tables is the `pg-data-discovery` skill's
+responsibility. The `cohort_config` and `label_config` SQL you author in
+Steps 3–4 read from `ontology.entities` and `ontology.events`.
 
-Run the schema setup:
+If the data isn't in `ontology.*` yet, stop and run `pg-data-discovery` first.
+Read `references/ontology_patterns.md` for what the ontology tables look like
+and the entity/event conventions the cohort and label SQL depend on.
 
-```bash
-psql "$DATABASE_URL" -f scripts/setup_ml_schemas.sql
-```
+### Step 3: Author the cohort_config block
 
-Then populate entities and events from clean data. Read
-`references/ontology_patterns.md` for domain-specific patterns.
+The cohort determines *who is eligible for prediction at each as-of date*. Not
+every entity is eligible at every time point — a container that hasn't arrived
+yet is not in the cohort. In triage-pg this is the `cohort_config` block: a
+**name** plus a **SQL query** with an `{as_of_date}` placeholder that returns
+the eligible `entity_id`s as of that date.
 
-```sql
--- Populate entities from clean data
-insert into ontology.entities (entity_type, source_id, source_table, attributes)
-select
-    'container',
-    container_id::text,
-    'clean.containers',
-    jsonb_build_object(
-        'origin_port', origin_port,
-        'commodity_code', commodity_code,
-        'carrier', carrier_name
-    )
-from clean.containers;
-
--- Populate events
-insert into ontology.events (entity_id, event_type, occurred_at, location, attributes)
-select
-    e.entity_id,
-    'arrival',
-    c.arrival_time,
-    ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326),
-    jsonb_build_object(
-        'weight_kg', c.weight_kg,
-        'container_type', c.container_type,
-        'seal_number', c.seal_number
-    )
-from clean.containers c
-join ontology.entities e
-  on e.entity_type = 'container'
-  and e.source_id = c.container_id::text;
-```
-
-### Step 3: Define the cohort
-
-The cohort determines *who is eligible for prediction at each as-of date*.
-Not every entity is eligible at every time point — a container that hasn't
-arrived yet is not in the cohort.
-
-```bash
-psql "$DATABASE_URL" -f scripts/create_cohort.sql
-```
-
-Then define the cohort query. Read `references/cohort_patterns.md` for
-common patterns.
-
-```sql
--- Cohort: entities that had an arrival event at or before the as-of date
--- and have not yet departed
-create materialized view ml.cohort as
-select
-    e.entity_id,
-    s.as_of_date,
-    e.entity_type,
-    e.attributes
-from ontology.entities e
-cross join ml.temporal_splits s
-where exists (
-    select 1 from ontology.events ev
-    where ev.entity_id = e.entity_id
-      and ev.event_type = 'arrival'
-      and ev.occurred_at <= s.as_of_date
-)
-and not exists (
-    select 1 from ontology.events ev
-    where ev.entity_id = e.entity_id
-      and ev.event_type = 'departure'
-      and ev.occurred_at <= s.as_of_date
-);
-```
-
-### Step 4: Define the label
-
-The label encodes the outcome we're predicting. It must respect temporal
-boundaries: the label is computed from events that occur *after* the as-of
-date, within the label window.
-
-```sql
--- Label: did this entity have an extended_inspection event
--- within 7 days after the as-of date?
-create materialized view ml.labels as
-select
-    c.entity_id,
-    c.as_of_date,
-    case when exists (
-        select 1 from ontology.events ev
-        where ev.entity_id = c.entity_id
-          and ev.event_type = 'extended_inspection'
-          and ev.occurred_at > c.as_of_date
-          and ev.occurred_at <= c.as_of_date + interval '7 days'
-    ) then 1 else 0 end as label
-from ml.cohort c;
-```
-
-Read `references/label_patterns.md` for binary, multiclass, regression,
-and survival-time label definitions.
-
-### Step 5: Define temporal cross-validation splits
-
-Generate the as-of dates and train/validation boundaries:
-
-```bash
-python3 scripts/generate_temporal_splits.py \
-    --first-as-of "2020-01-01" \
-    --last-as-of "2024-06-01" \
-    --update-frequency "3 months" \
-    --training-histories "2 years" "5 years" "all" \
-    --label-timespan "7 days" \
-    --test-duration "3 months" \
-    --database-url "$DATABASE_URL"
-```
-
-This populates `ml.temporal_splits` and `ml.split_definitions`.
-
-Read `references/temporal_cv.md` for the full explanation of temporal
-cross-validation theory and configuration.
-
-### Step 6: Define feature groups
-
-Features are organized into groups, each defined by:
-- Source event type(s)
-- Aggregation function(s)
-- Time interval(s)
-- Optional spatial/entity-type grouping
-
-```bash
-python3 scripts/generate_feature_groups.py \
-    --config experiment_config.yaml \
-    --database-url "$DATABASE_URL"
-```
-
-Or define manually. Read `references/feature_patterns.md` for the full
-pattern library.
-
-```sql
--- Register a feature group
-insert into ml.feature_registry
-    (feature_group, feature_name, description,
-     source_event_types, temporal_window, aggregation, sql_definition)
-values
-    ('arrival_history', 'arrival_count_30d',
-     'Number of arrivals in last 30 days for same origin port',
-     array['arrival'], '30 days', 'count',
-     $sql$
-     select entity_id, as_of_date,
-         count(*) filter (
-             where event_type = 'arrival'
-             and occurred_at >= as_of_date - interval '30 days'
-             and occurred_at < as_of_date
-         ) as arrival_count_30d
-     from ontology.events
-     cross join ml.temporal_splits
-     group by entity_id, as_of_date
-     $sql$
-    );
-```
-
-**Standard feature templates** (applied automatically by the generation script):
-
-| Category | Features | Intervals |
-|---|---|---|
-| Counts | count of each event type | 30d, 90d, 180d, 1y, all |
-| Rates | event type / total events | 30d, 90d, 180d, 1y |
-| Recency | days since last event of type | — |
-| Trends | ratio of recent / historical | 30d vs 180d, 90d vs 1y |
-| Durations | avg/min/max time between events | 90d, 1y, all |
-| Spatial | distance to ref point, nearby events | 1km, 5km, 10km |
-| Entity attrs | static attributes from entity table | — |
-| JSONB attrs | extracted from event attributes | per event type |
-
-### Step 7: Build the feature matrix
-
-Materialize all features for all cohort members at all as-of dates:
-
-```bash
-python3 scripts/build_feature_matrix.py \
-    --config experiment_config.yaml \
-    --database-url "$DATABASE_URL"
-```
-
-This creates `ml.feature_matrix` — a wide table with one row per
-(entity_id, as_of_date) and one column per feature.
-
-### Step 8: Set up model governance
-
-```bash
-psql "$DATABASE_URL" -f scripts/create_model_governance.sql
-```
-
-This creates:
-- `results.model_registry` — every trained model
-- `results.predictions` — every prediction with model provenance
-- `results.evaluations` — per-split metrics with subgroup breakdowns
-- `results.model_groups` — logical groupings for model selection
-
-### Step 9: Train models
-
-This is where Python enters. Read `references/training_patterns.md`.
-
-```python
-# Pull feature matrix and labels from PostgreSQL
-# Train in Python, log everything back to PostgreSQL
-
-import pandas as pd
-from sqlalchemy import create_engine
-
-engine = create_engine(database_url)
-
-# Get one temporal split
-X = pd.read_sql("""
-    select fm.*, l.label
-    from ml.feature_matrix fm
-    join ml.labels l using (entity_id, as_of_date)
-    join ml.split_definitions sd on fm.as_of_date = sd.as_of_date
-    where sd.split_name = 'split_1'
-      and sd.split_role = 'train'
-""", engine)
-
-y = X.pop('label')
-entity_ids = X.pop('entity_id')
-as_of_dates = X.pop('as_of_date')
-
-# Train
-model.fit(X, y)
-
-# Score validation set
-X_val = pd.read_sql("""...""", engine)  # same but split_role = 'validate'
-scores = model.predict_proba(X_val)[:, 1]
-
-# Log to results
-# (see references/training_patterns.md for full logging code)
-```
-
-### Step 10: Evaluate and audit
-
-Read `references/evaluation_patterns.md` for:
-- Precision/recall at various thresholds (top k%, top n)
-- Metrics across temporal splits (stability over time)
-- Subgroup fairness analysis (bias audit)
-- Model selection across model groups (Triage's Audition logic)
-
-```sql
--- Quick evaluation view: precision@10% across all splits
-select
-    mr.model_group,
-    mr.model_type,
-    e.split_name,
-    e.metrics->>'precision_at_10_pct' as precision_10,
-    e.metrics->>'recall_at_10_pct' as recall_10
-from results.evaluations e
-join results.model_registry mr using (model_id)
-order by mr.model_group, e.split_name;
-```
-
-## Configuration file: experiment_config.yaml
-
-The experiment config captures the full problem definition in a single
-YAML file, inspired by Triage's experiment config. The generation scripts
-read this file.
+Read `references/cohort_patterns.md` for the common patterns (activity windows,
+state membership, first-seen gating). `scripts/create_cohort.sql` is kept as a
+worked SQL example of an activity-window cohort — read it as a template for the
+SQL you drop into the `query:` field below; it is no longer executed as a
+pipeline step.
 
 ```yaml
-# Autogenerated by generate_experiment_config.py
-# Edit as needed.
-
-problem_definition:
-  entity_type: container
-  outcome_event: extended_inspection
-  decision_point: arrival
-  action: "prioritize for immediate inspection"
-  label_timespan: "7 days"
-
-temporal_config:
-  first_as_of_date: "2020-01-01"
-  last_as_of_date: "2024-06-01"
-  model_update_frequency: "3 months"
-  training_histories:
-    - "2 years"
-    - "5 years"
-    - "all"
-  label_timespan: "7 days"
-  test_duration: "3 months"
-
-cohort:
+cohort_config:
+  name: active_containers
   query: |
-    select entity_id, '{as_of_date}'::timestamptz as as_of_date
-    from ontology.entities e
-    where entity_type = 'container'
-    and exists (
+    select e.entity_id
+    from ontology.entities as e
+    where e.entity_type = 'container'
+      and exists (
         select 1 from ontology.events ev
         where ev.entity_id = e.entity_id
           and ev.event_type = 'arrival'
-          and ev.occurred_at <= '{as_of_date}'
-    )
-
-label:
-  query: |
-    select entity_id, '{as_of_date}'::timestamptz as as_of_date,
-    case when exists (
+          and ev.occurred_at <= {as_of_date}::timestamptz
+      )
+      and not exists (
         select 1 from ontology.events ev
-        where ev.entity_id = cohort.entity_id
-          and ev.event_type = 'extended_inspection'
-          and ev.occurred_at > '{as_of_date}'
-          and ev.occurred_at <= '{as_of_date}'::timestamptz + interval '7 days'
-    ) then 1 else 0 end as label
-    from ({cohort_query}) cohort
-
-feature_groups:
-  - prefix: "event_counts"
-    from_events: ["arrival", "inspection", "customs_hold"]
-    aggregations: ["count"]
-    intervals: ["30d", "90d", "180d", "1y", "all"]
-    imputation: "zero_noflag"
-
-  - prefix: "event_rates"
-    from_events: ["inspection", "customs_hold"]
-    aggregations: ["rate"]
-    intervals: ["90d", "1y"]
-    imputation: "zero_noflag"
-
-  - prefix: "recency"
-    from_events: ["inspection", "customs_hold", "violation"]
-    aggregations: ["days_since"]
-    imputation: "mean"
-
-  - prefix: "attr"
-    from_entity_attributes: ["origin_port", "commodity_code", "carrier"]
-    encoding: "categorical"
-
-  - prefix: "spatial"
-    from_events: ["arrival"]
-    aggregations: ["dist_to_ref", "nearby_count"]
-    reference_points: "ref.ports"
-    radius_meters: [1000, 5000]
-
-model_grid:
-  sklearn.ensemble.RandomForestClassifier:
-    n_estimators: [100, 500, 1000]
-    max_depth: [5, 10, 20, null]
-    min_samples_split: [10, 50]
-
-  sklearn.ensemble.GradientBoostingClassifier:
-    n_estimators: [100, 500]
-    max_depth: [3, 5, 10]
-    learning_rate: [0.01, 0.1]
-
-  xgboost.XGBClassifier:
-    n_estimators: [100, 500]
-    max_depth: [3, 5, 10]
-    learning_rate: [0.01, 0.1]
-    scale_pos_weight: ["auto"]
-
-evaluation:
-  metrics:
-    - precision_at_pct: [1, 5, 10, 25]
-    - recall_at_pct: [1, 5, 10, 25]
-    - auc_roc
-    - average_precision
-  bias_audit:
-    subgroup_columns: ["origin_port", "commodity_code"]
-    metrics: ["precision_at_10_pct", "recall_at_10_pct"]
+        where ev.entity_id = e.entity_id
+          and ev.event_type = 'departure'
+          and ev.occurred_at <= {as_of_date}::timestamptz
+      )
 ```
 
-## Critical rules
+triage-pg iterates this query over every as-of date in `temporal_config` to
+build the cohort — you write the SQL once with the placeholder, triage-pg does
+the temporal fan-out.
+
+### Step 4: Author the label_config block
+
+The label encodes the outcome we're predicting. It must respect temporal
+boundaries: the label is computed from events that occur *after* the as-of
+date, within the label window. In triage-pg this is the `label_config` block: a
+**name** plus a **SQL query** with `{as_of_date}` and `{label_timespan}`
+placeholders that returns `(entity_id, outcome)` for the cohort.
+
+```yaml
+label_config:
+  name: extended_inspection
+  query: |
+    select
+      entity_id,
+      bool_or(event_type = 'extended_inspection')::integer as outcome
+    from ontology.events
+    where {as_of_date}::timestamptz < occurred_at
+      and occurred_at < {as_of_date}::timestamptz + {label_timespan}
+    group by entity_id
+```
+
+Read `references/label_patterns.md` for binary, multiclass, regression, and
+survival-time label definitions, and `references/cohort_label_temporal.md` for
+how cohort, label, and as-of date interlock. The critical rule: labels filter
+on `occurred_at` (the outcome window looks *forward*), while features filter on
+`knowledge_date` (see Critical rules). triage-pg runs this query per as-of date
+and joins it to the cohort.
+
+### Step 5: Temporal splits → handed to triage-pg (temporal_config)
+
+You do **not** generate temporal splits. Fill the `temporal_config` block with
+the windows implied by Step 1's answers and hand it to triage-pg, which owns
+the entire temporal cross-validation machinery (as-of dates, train/test
+boundaries, training histories, label timespans).
+
+```yaml
+temporal_config:
+  feature_start_time: '2020-01-01'
+  feature_end_time:   '2024-06-01'
+  label_start_time:   '2020-01-01'
+  label_end_time:     '2024-06-01'
+  model_update_frequency: '3month'
+  training_as_of_date_frequencies: '3month'
+  training_label_timespans: ['7day']
+  test_as_of_date_frequencies: '3month'
+  test_durations: '0day'
+  test_label_timespans: ['7day']
+  max_training_histories: '5year'
+```
+
+Read `references/temporal_cv.md` for the *methodology* behind temporal CV (why
+random splits leak, what the windows mean) — kept as background; the mechanics
+are triage-pg's.
+
+### Step 6: Feature groups → the feature_config ER-graph (featurizer)
+
+Features are **not** hand-written SQL in this skill. They are declared as the
+`feature_config` ER-graph and synthesized by **featurizer** (PG-native Deep
+Feature Synthesis) when triage-pg runs. Use the **`featurizer-dfs`** skill to
+author `feature_config`: it emits point-in-time-correct feature SQL indexed by
+`(as_of_date, entity_id)` that joins straight onto the cohort/label the config
+above defines.
+
+The `feature_config` block declares the target entity, child event entities
+(with a `temporal_ix` = their knowledge date), the variables to featurize, the
+parent/child relationships, and the aggregation `intervals` (ISO-8601, e.g.
+`P1M`, `P3M`, `P6M`). See the canonical `experiment.yaml` for the full shape.
+
+```yaml
+feature_config:
+  target: containers
+  max_depth: 2
+  intervals: [P1M, P3M, P6M]
+  entities:
+    - alias: containers
+      id: entity_id
+      table: ontology.entities
+      variables:
+        origin_port:   { type: categorical, role: categorical }
+        commodity_code: { type: categorical, role: categorical }
+    - alias: events
+      id: ~
+      table: ontology.events
+      temporal_ix: knowledge_date   # when the system learned of the event
+      variables:
+        event_type: { type: categorical }
+  relationships:
+    - parent: { entity: containers, key: entity_id }
+      child:  { entity: events,     key: entity_id }
+      temporal: { mode: as_of }
+```
+
+Read `references/feature_patterns.md` for the *methodology* behind aggregation
+windows and point-in-time correctness — kept as background; the generation is
+featurizer's.
+
+### Step 7: Put a floor in the grid (baselines)
+
+**Every grid carries a baseline for its `problem_type`** — a deliberately
+trivial model that runs through the same cohort → features → matrices → train
+→ evaluate pipeline and lands on the same leaderboard, so the project can
+answer "does the ML earn its complexity?" Baselines are **opt-in**: nothing is
+auto-injected, so a grid without one has no metric floor. Add at least one
+`grid_config` entry from the catalog
+(`~/projects/triage/src/triage/component/catwalk/baselines/`, documented in
+`~/projects/triage/docs-site/src/content/docs/reference/baselines.md`):
+
+- **classification** — `sklearn.dummy.DummyClassifier` (`strategy: [prior]`,
+  the base-rate floor), plus the expert-heuristic rankers
+  `triage.component.catwalk.baselines.rankers.BaselineRankMultiFeature` /
+  `LinearRanker` / `PercentileRankOneFeature` and rule-based
+  `thresholders.SimpleThresholder`.
+- **regression / regression_ranking** — `sklearn.dummy.DummyRegressor`
+  (`mean` / `median` / `quantile`, the cross-sectional floor) and the
+  time-series floors in `baselines.timeseries`: the lag family
+  (`Persistence`, `PromedioDisponible`, `MovingAverage`, `Drift` — read the
+  reserved `_target_lag_*` columns, no extra query needed) and the raw-series
+  family (`SeasonalNaive`, `ETS`, `HoltWinters`, `Croston`, `CrostonSBA` —
+  **require** a `history_query`; ETS/HoltWinters need the `baselines` extra).
+- **survival** — `baselines.survival.KaplanMeierBaseline` /
+  `NelsonAalenBaseline` / `MarginalHazardBaseline` (marginal risk, C-index
+  ≈ 0.5 floor) and `SingleFeatureCox` (needs the `survival` extra).
+
+```yaml
+grid_config:
+  'sklearn.ensemble.RandomForestClassifier': { n_estimators: [100, 500] }
+  # the floor: does the forest beat a constant-prior guess / the expert rule?
+  'sklearn.dummy.DummyClassifier': { strategy: ['prior'] }
+  'triage.component.catwalk.baselines.rankers.BaselineRankMultiFeature':
+    rules: [[{feature: inspections_count_P6M, low_value_high_score: false}]]
+```
+
+For the time-series floors, also author the **target-history keys** —
+`target_history_lags` (lag family, default 12), `history_query` +
+`history_series_width` (raw-series family, default 24). This is a **leakage
+boundary**, the one place a config can quietly teach the floor to see the
+future: a windowed label is admissible as a lag only where
+`t + w <= as_of_date`, and the raw-series `history_query` may only select rows
+with `knowledge_date < {as_of_date}`. Both shapes ride as reserved columns
+(`_target_lag_*`, `_hist_*`) excluded from the feature set and from
+imputation, so no real model trains on the label's own lags. Read
+`~/projects/triage/docs-site/src/content/docs/concepts/target-history.md`
+before authoring a `history_query`.
+
+The floor is informative in both directions — in the DirtyDuck tutorial the
+heuristic `BaselineRankMultiFeature` **beats the ML** at precision@100 (0.403
+vs 0.388, though the ML wins on AUC), while on chicago311 the ML crushes the
+same heuristic (AUC ≈ 0.87 vs 0.57). You only learn which story your project
+tells if the floor is in the grid.
+
+### Step 8: Everything downstream → triage-pg
+
+The remaining blocks (the real estimators in `grid_config`, `sources`,
+`imputation_config`, the optional `evaluation` metric selection) are
+triage-pg / featurizer pass-through — copy the shapes from the canonical
+`experiment.yaml`. Then hand the whole config to triage-pg:
+
+- **Model governance, predictions, evaluations** → land in the per-project
+  **`triage.*`** schema (models / predictions / evaluations). You query that
+  schema; you do not create it.
+- **Training** → `uv run triage run <experiment.yaml> --project-path <dir>`,
+  wrapped as a Dagster op (see Pipeline Orchestration).
+- **Evaluation, audition, bias audit** → triage-pg's in-PG eval, then the
+  **`ml-evaluate`** skill for model selection and subgroup fairness.
+
+Read `references/training_patterns.md` and `references/evaluation_patterns.md`
+for the *methodology* behind training and evaluation — both kept as background;
+the execution is triage-pg's.
+
+## The output: a triage-pg experiment.yaml
+
+Assembling Steps 1–8, the deliverable is a single `experiment.yaml`. The blocks
+this skill authors are `cohort_config`, `label_config`, `feature_config`, and
+the baseline floor of `grid_config` (plus the `problem_type` / `task_framing` /
+`temporal_config` framing from Step 1). Skeleton:
+
+```yaml
+problem_type: classification            # Step 1 (classification | regression_ranking | regression | survival)
+task_framing: resource_prioritization   # Step 1 (early_warning | resource_prioritization | visit_level)
+
+temporal_config:                        # Step 1 → handed to triage-pg
+  # ... windows from Step 5 ...
+
+cohort_config:                          # Step 3 (this skill authors)
+  name: active_containers
+  query: | ...                          # {as_of_date} placeholder
+
+label_config:                           # Step 4 (this skill authors)
+  name: extended_inspection
+  query: | ...                          # {as_of_date} / {label_timespan} placeholders
+
+feature_config:                         # Step 6 (via featurizer-dfs)
+  target: containers
+  # ... ER-graph ...
+
+grid_config:                            # real estimators: pass-through;
+  # ... real estimators ...             # Step 7 floor: this skill authors it
+  'sklearn.dummy.DummyClassifier': { strategy: ['prior'] }
+
+# Step 7, only when time-series floors are in the grid (leakage-bounded):
+# target_history_lags: 12
+# history_series_width: 24
+# history_query: | select entity_id, ... where knowledge_date < {as_of_date} ...
+
+sources:          [ ... ]               # triage-pg pass-through
+imputation_config: { ... }              # triage-pg pass-through
+evaluation:       { ... }               # optional metric selection (e.g. pinball@τ for regression)
+```
+
+Run it with:
+
+```bash
+uv run triage run experiment.yaml --project-path <dir>
+```
+
+(wrapped as a Dagster op — never a bare user-facing invocation).
+
+## Critical rules (methodology — these are why the skill exists)
 
 - **knowledge_date, not occurred_at, for features.** Events have two timestamps:
   `occurred_at` (when it happened) and `knowledge_date` (when the system learned
-  about it). Features must filter on `knowledge_date < as_of_date`. Labels filter
-  on `occurred_at`. This asymmetry is intentional — it simulates real deployment.
-  Read `references/states_knowledge_date.md` for full documentation.
+  about it). Features must filter on `knowledge_date < as_of_date` — in the
+  `feature_config` ER-graph this is the child entity's `temporal_ix`. Labels
+  filter on `occurred_at` (the forward window in `label_config`). This asymmetry
+  is intentional — it simulates real deployment. Read
+  `references/states_knowledge_date.md` for full documentation.
 
-- **Ontology before features.** Never compute features directly from clean tables.
-  The ontology (entities + events) provides the semantic layer that makes features
-  interpretable and temporal boundaries enforceable.
-
-- **Build collate before features.** Run `build_collate.sql` or
-  `build_collate_chunked.py` to pre-aggregate events into `ml.collate`. Then
-  feature queries read from the collate table (fast) instead of scanning the
-  full events table for every feature group.
-
-- **Entity attributes via states view.** Never use `entities.attributes` directly
-  for features — it contains current values, not point-in-time values. Use
-  `ontology.entity_attribute_history` with `knowledge_date` filtering.
-  Read `references/states_knowledge_date.md`.
+- **Ontology before cohort/label.** Never write cohort/label SQL against clean
+  tables. The ontology (entities + events) provides the semantic layer that
+  makes temporal boundaries enforceable. Building it is pg-data-discovery's job.
 
 - **Cohort before labels.** The cohort defines who is eligible for prediction at
   each as-of date. Without a cohort, you get label leakage from entities that
-  couldn't possibly have been predicted at that time.
-
-- **Multiple label definitions.** Register label formulations in
-  `ml.label_definitions`. Run experiments with different labels to compare which
-  formulation is most useful for the action. Every model in `results.model_registry`
-  references which `label_id` it was trained with.
+  couldn't possibly have been predicted at that time. In the config,
+  `cohort_config` gates `label_config`.
 
 - **Temporal boundaries are sacred.** Every feature must use only events where
-  `knowledge_date < as_of_date`. Every label must use only events where
-  `occurred_at > as_of_date` (within the label window). No exceptions.
+  `knowledge_date < as_of_date` (enforced by the featurizer via `temporal_ix`).
+  Every label must use only events where `occurred_at > as_of_date` (within the
+  label window, enforced by your `label_config` SQL). No exceptions.
 
-- **Features in SQL, training in Python.** Feature engineering happens in
-  PostgreSQL (collate table + materialized views). Python touches the data only
-  at `model.fit()` and `model.predict()`.
+- **Multiple label formulations.** Author more than one `label_config` variant
+  when the useful outcome is ambiguous, and compare which formulation is most
+  useful for the action. triage-pg records which label each model was trained
+  with in the `triage.*` schema.
 
-- **Log everything to PostgreSQL.** Model metadata, predictions, evaluations,
-  and bias audits are stored in `results.*` tables, not in MLflow, W&B, or
-  flat files. One system to query.
+- **The experiment.yaml is the source of truth.** If someone asks "what did this
+  model predict, and how?" — the answer is in the `experiment.yaml` and the
+  `triage.*` schema entry, not in a Jupyter notebook.
 
-- **The experiment config is the source of truth.** If someone asks "what did
-  this model predict, and how?" — the answer is in the YAML file and the
-  `results.model_registry` entry, not in a Jupyter notebook.
+- **Check base rates before you trust anything.** The positive-class base rate
+  at each as-of date (from the cohort + label) is the floor a model must beat.
+  A drifting base rate over time is a signal that the label or cohort definition
+  is unstable — inspect it before modeling. Read
+  `references/cohort_label_temporal.md`.
 
-- **Refresh states views after loading events.** After any event ingestion, run:
-  `REFRESH MATERIALIZED VIEW CONCURRENTLY ontology.entity_attribute_history;`
-  `REFRESH MATERIALIZED VIEW CONCURRENTLY ontology.entity_state_history;`
+- **Every grid carries a floor.** A grid without a baseline for its
+  `problem_type` cannot answer "does the ML earn its complexity?" — add one in
+  Step 7 before handing the config off. The base-rate check above is the
+  eyeball version; the baseline in the grid is the version that lands on the
+  leaderboard next to the real models.
+
+- **Target history is a leakage boundary.** The reserved `_target_lag_*` /
+  `_hist_*` columns the time-series baselines consume are admissible only
+  where the label window has closed (`t + w <= as_of_date`) or the sidecar row
+  was knowable (`knowledge_date < as_of_date`), and they are excluded from
+  features and imputation. A `history_query` without the knowledge-date filter
+  hands the floor the future and deceptively lowers the bar for every model in
+  the grid.

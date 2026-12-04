@@ -49,8 +49,8 @@
    │  → Constraints → Observation model → Presentation│
    │                                                  │
    │  Output: domain_model.org                        │
+   │          (+ greenfield-seed appendix)            │
    │          ontology_scaffold.sql                   │
-   │          experiment_config.yaml                  │
    │          etl_mapping_template.org                │
    └─────────────────────────────────────────────────┘
        │
@@ -90,13 +90,13 @@
    │  ml.cohort + ml.labels                           │
    │       │                                          │
    │       ▼                                          │
-   │  ml.temporal_splits  ──→  ml.feature_matrix      │
+   │  greenfield-format config (sources: → clean.*)   │
    │       │                                          │
    │       ▼                                          │
-   │  model.fit() (Python)  ──→  results.*            │
+   │  triage run <config>  ──→  triage.* (triage-pg)  │
    │       │                                          │
    │       ▼                                          │
-   │  evaluation + bias audit                         │
+   │  in-PG evaluation + SQL bias audit               │
    └─────────────────────────────────────────────────┘
        │
        │  (schema stabilizes, partner sends recurring data)
@@ -247,16 +247,21 @@
 
 *** Model Governance
 
-    Every model training run logged to ~results.model_registry~:
+    Model governance is **not** local to this project. Every training run is
+    logged to triage-pg's per-project ~triage.*~ schema (models, predictions,
+    evaluations), provisioned by ~triage db upgrade~:
     - Hyperparameters, feature list, temporal split boundaries
     - Metrics (precision, recall, AUC at various thresholds)
-    - Bias audit across relevant subgroups
+    - Bias audit across relevant subgroups (in-PG, SQL — ADR-0007)
 
-*** Triage Integration
+*** triage-pg Integration
 
-    [[https://github.com/dssg/triage][Triage]] (from DSSG) automates temporal CV, feature generation, model
-    training, and evaluation. The ontology schema maps directly to Triage's
-    ~states~ and ~events~ tables.
+    [[https://github.com/nanounanue/triage][triage-pg]] (~~/projects/triage~,
+    the maintained fork of DSSG's Triage) automates temporal CV, feature
+    generation, model training, and evaluation. The discovery skill's
+    ~clean.*~/~ontology.*~ tables are exactly what a greenfield-format config
+    declares in its ~sources:~ block. Run it with ~triage run <config>~; results
+    land in the ~triage.*~ schema. The ~ml-*~ skills own this end of the pipeline.
 
 * Phase 2: Stabilization
 
@@ -277,7 +282,7 @@
    | Validation speed     | ~1-5M rows/min (Pydantic v2)    | Comparable (SQL)                 |
    | Disk (intermediate)  | Parquet: 10-20% of CSV          | raw text: 110-130% of CSV        |
    | Monitoring           | Great Expectations HTML reports | Materialized views + SQL         |
-   | Scheduling           | Airflow / Prefect / Celery      | pg_cron                          |
+   | Orchestration        | Airflow DAGs (task-based)       | Dagster (default) or Snakemake, with dbt for SQL; pg_cron is housekeeping only |
    | Systems to maintain  | PostgreSQL + Python + files     | PostgreSQL only                  |
    | Debugging            | Python stack traces + files     | SQL queries on violations table  |
 
@@ -407,7 +412,7 @@
 
 * References
 
-  - [[https://github.com/dssg/triage][Triage]] — ML pipeline for temporal cross-validation and model governance
+  - [[https://github.com/nanounanue/triage][triage-pg]] — the maintained fork of DSSG's Triage; ML pipeline for temporal cross-validation and in-PG model governance (~~/projects/triage~)
   - [[https://postgis.net/][PostGIS]] — Spatial operations in PostgreSQL
   - [[https://github.com/pgvector/pgvector][pgvector]] — Vector similarity search in PostgreSQL
   - [[https://www.timescale.com/][TimescaleDB]] — Time-series extension for PostgreSQL

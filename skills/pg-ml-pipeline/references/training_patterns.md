@@ -1,3 +1,5 @@
+> **triage-pg now owns this step** (triage run). Kept for methodology background.
+
 # Training Patterns Reference
 
 Training is where Python enters the pipeline. Everything before this

@@ -1,14 +1,25 @@
 # EDA SQL templates (ontology-aware, temporal)
 
-Parameterized queries for the report spine. Adjust table/column names to the
-project (`ontology.entities` / `ontology.events` / `ml.cohort` / `ml.labels`,
-or the `clean.*` / `results.*` equivalents). All assume an entity key
-`entity_id`, an event timestamp `occurred_at`, and prediction times in
-`ml.as_of_dates(as_of_date)`.
+Parameterized queries for the report spine. Source data is unchanged
+(`ontology.entities` / `ontology.events`, or the project's `clean.*`
+equivalents). Cohort + labels come from triage-pg's `triage.*` schema:
+
+- `triage.cohorts(cohort_hash, entity_id, as_of_date)` — cohort membership.
+- `triage.labels(label_hash, entity_id, as_of_date, label_timespan, outcome,
+  duration, event_observed, …)` — the realized target is `outcome` (0/1 for
+  classification, continuous for regression); `label_timespan` is the label
+  window as an `interval` (there is no free-string `label` / `label_window`
+  column). The as-of dates are the distinct `as_of_date` values in these tables
+  (triage-pg has no separate `as_of_dates` table).
+
+All queries assume an entity key `entity_id` and an event timestamp
+`occurred_at`. Keep the skill substrate-agnostic: any project whose cohort/label
+tables share the `(entity_id, as_of_date)` grain works — swap the schema names.
 
 Each query returns a tidy frame to plot with matplotlib. Period grain is a
 parameter — `{grain}` ∈ `month | quarter | year`; pick the one that has enough
-events per bucket to be non-noisy.
+events per bucket to be non-noisy. Where a query needs the label window, pass it
+as `{label_timespan}` (an interval literal, e.g. `3 months`).
 
 ---
 
@@ -89,21 +100,29 @@ GROUP BY 1 ORDER BY 1;
 
 ## 4. Label over time (with maturity flag)
 
-Label = forward-looking target over `ml.labels(entity_id, as_of_date,
-label, label_window)`. Flag immature dates so they can be shaded/dropped.
+Label = forward-looking target over `triage.labels(entity_id, as_of_date,
+label_timespan, outcome, …)`. The realized target is `outcome`; the window is the
+`label_timespan` interval. Flag immature dates so they can be shaded/dropped.
 
 ```sql
--- {max_event_date} = max(occurred_at) in the data; {label_window} e.g. '3 months'
+-- {max_event_date} = max(occurred_at) in the data; {label_timespan} e.g. '3 months'.
+-- Filter to one label definition when several coexist (label_timespan pins the window;
+-- if multiple label_hash values share it, add AND l.label_hash = '{label_hash}').
 SELECT l.as_of_date,
-       count(*)                                  AS cohort_n,
-       avg((l.label = 1)::int)::numeric          AS base_rate,   -- = §5 base rate
-       count(*) FILTER (WHERE l.label IS NULL)    AS null_labels,
+       count(*)                                   AS cohort_n,
+       avg((l.outcome = 1)::int)::numeric         AS base_rate,   -- = §5 base rate
+       count(*) FILTER (WHERE l.outcome IS NULL)  AS null_labels,
        -- immature: the label window has not fully elapsed yet
-       (l.as_of_date + INTERVAL '{label_window}' > DATE '{max_event_date}') AS immature
-FROM ml.labels l
+       (l.as_of_date + l.label_timespan > DATE '{max_event_date}') AS immature
+FROM triage.labels l
+WHERE l.label_timespan = INTERVAL '{label_timespan}'
 GROUP BY l.as_of_date
 ORDER BY l.as_of_date;
 ```
+
+For a continuous (`regression` / `regression_ranking`) target, `outcome` is not
+0/1 — replace `avg((l.outcome = 1)::int)` with `avg(l.outcome)` to chart the mean
+target over time instead of a base rate.
 
 Plot the base-rate series; **shade/drop rows where `immature` is true** (right
 edge). To overlay outcome vs label (§3 vs §4), align both on the period axis and
@@ -122,7 +141,7 @@ operational top-`k%`:
 -- Common-sense baseline: precision@k of "rank by last outcome" per as_of_date.
 -- Replace the score expression with the formalization's actual common-sense rule.
 WITH scored AS (
-    SELECT l.as_of_date, l.entity_id, l.label,
+    SELECT l.as_of_date, l.entity_id, l.outcome,
            -- naive score: 1 if the entity's last action before as_of_date was positive
            COALESCE((
                SELECT (e.outcome = 'found_violation')::int
@@ -134,11 +153,12 @@ WITH scored AS (
            ), 0) AS naive_score,
            ntile(100) OVER (PARTITION BY l.as_of_date
                             ORDER BY /* same naive ordering */ random()) AS rank_pct
-    FROM ml.labels l
+    FROM triage.labels l
+    WHERE l.label_timespan = INTERVAL '{label_timespan}'
 )
 SELECT as_of_date,
-       avg(label::numeric) AS prior_base_rate,
-       avg(label::numeric) FILTER (WHERE naive_score = 1) AS commonsense_precision
+       avg(outcome::numeric) AS prior_base_rate,
+       avg(outcome::numeric) FILTER (WHERE naive_score = 1) AS commonsense_precision
 FROM scored
 GROUP BY as_of_date
 ORDER BY as_of_date;

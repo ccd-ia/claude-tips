@@ -1,30 +1,18 @@
 ---
 name: metodologia
 description: >
-  Write a metodologia_TOPIC.org document that explains WHY and HOW an approach
-  works — the theoretical, algorithmic, and architectural reasoning behind a
-  design decision, OR model, ML pipeline, or data infrastructure choice. This
-  is a pedagogical/communicative document aimed at the user, partners, and
-  coworkers — not a formalization, not a notebook, not a PRD. Use this skill
-  whenever the user asks to (1) document the methodology behind an algorithm,
-  model, or design decision, (2) explain a technical approach so the team and
-  the partner understand it, (3) write a "metodologia" document, (4) produce a
-  document that bridges formalization and team understanding, (5) create a
-  reference document that explains the theory, rationale, data sources, and
-  assumptions behind a component of the system, (6) compare and justify a
-  design choice against alternatives. Triggers on "metodologia", "document the
-  methodology", "explain why we chose this approach", "write up the algorithm",
-  "document the theory behind", "explain this to the partner", "how does this
-  work document", "describe the approach for the team", "justify this design
-  decision", "explain the method we are using", "write the methodology for",
-  "the partner needs to understand how X works", "document how we built",
-  "write up the classification approach", "explain the optimization to the
-  team". Do NOT use when the user wants a mathematical formalization ready
-  for implementation (use or-formalization or ml-formalization), a
-  computational notebook with executable code (use org-notebook), a literature
-  review (use lit-review or zotero-research), implementation code (use
-  or-implement or ml-implement), a product requirements document (use
-  write-a-prd), or a domain model before data arrives (use pg-domain-model).
+  Write a metodologia_TOPIC.org: a pedagogical document for the user, partners
+  and coworkers explaining WHY and HOW an approach works (the theory,
+  algorithm and architecture behind a design decision, OR model, ML pipeline
+  or data-infrastructure choice) and justifying it against alternatives.
+  Triggers on "metodologia", "document the methodology", "explain why we chose
+  this approach", "write up the algorithm", "document the theory behind",
+  "explain this to the partner", "justify this design decision", "write the
+  methodology for". Not for an implementation-ready formalization
+  (or-formalization / ml-formalization), an executable notebook
+  (org-notebook), a literature review (lit-review / zotero-research), code
+  (or-implement / ml-implement), a PRD (write-a-prd), or a pre-data domain
+  model (pg-domain-model).
 effort: medium
 ---
 
@@ -112,7 +100,7 @@ Output file: `docs/metodologia_TOPIC.org`
 
 ### Required org-mode headers
 
-Follow the org-mode conventions from CLAUDE.md **exactly**:
+Follow the org-mode conventions in the `org-fix` skill **exactly**:
 
 ```org
 #+TITLE: Metodologia de [descriptive title in project language]
@@ -124,6 +112,7 @@ Follow the org-mode conventions from CLAUDE.md **exactly**:
 #+OPTIONS: toc:1 tags:nil ^:nil ':t H:4 prop:nil todo:nil email:t num:3
 #+OPTIONS: eval:never-export
 #+PROPERTY: header-args :eval never-export :exports results
+#+SETUPFILE: ~/.config/org/export.setup
 #+SETUPFILE: ~/.config/org/babel-defaults.setup
 ```
 
@@ -167,10 +156,10 @@ Vease la [[file:metodologia_meio.org][Metodologia MEIO]] para el contexto genera
 
 ### Table conventions
 
-Follow CLAUDE.md table conventions. Every table needs:
+Follow the `org-fix` table conventions. Every table needs:
 
 ```org
-#+latex: \rowcolors[]{1}{}{gray!10}
+#+latex: \rowcolors[]{1}{}{theme-table-row}
 #+attr_latex: :placement [H]
 #+attr_latex: :environment tabular :font \small :center t :booktabs t :rmlines t :align [columns]
 #+caption: [descriptive caption]
@@ -290,6 +279,7 @@ After producing the document, suggest related actions:
 #+OPTIONS: toc:1 tags:nil ^:nil ':t H:4 prop:nil todo:nil email:t num:3
 #+OPTIONS: eval:never-export
 #+PROPERTY: header-args :eval never-export :exports results
+#+SETUPFILE: ~/.config/org/export.setup
 #+SETUPFILE: ~/.config/org/babel-defaults.setup
 
 * Introduccion
