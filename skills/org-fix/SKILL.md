@@ -53,7 +53,7 @@ Where this file's prose leaves a choice open, the script makes it explicit:
 
 ## Variables
 
-- **TARGET**: $1 (required — file path or glob pattern, e.g., `lectures/*.org` or `lecture-01.org`)
+- **TARGET**: $0 (required — file path or glob pattern, e.g., `lectures/*.org` or `lecture-01.org`)
 - **DRY_RUN**: if "dry-run" appears anywhere in $ARGUMENTS, report issues without fixing. Default: false.
 
 ## Convention Checks

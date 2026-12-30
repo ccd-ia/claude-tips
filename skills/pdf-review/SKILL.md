@@ -20,9 +20,9 @@ Render a PDF to page images, fan out parallel `pdf-qa-agent` instances to visual
 
 ## Variables
 
-- **PDF_PATH**: $1 (required — path to the PDF file to review)
-- **CONTEXT**: $2 (optional — document type hint: "beamer", "paper", "report", "handout", "slides". Helps agents calibrate expectations. Default: auto-detect from content)
-- **PAGE_RANGE**: $3 (optional — e.g., "1-5" or "3,7,12" to review specific pages. Default: all pages)
+- **PDF_PATH**: $0 (required — path to the PDF file to review)
+- **CONTEXT**: $1 (optional — document type hint: "beamer", "paper", "report", "handout", "slides". Helps agents calibrate expectations. Default: auto-detect from content)
+- **PAGE_RANGE**: $2 (optional — e.g., "1-5" or "3,7,12" to review specific pages. Default: all pages)
 - **BATCH_SIZE**: 5 — number of pages per agent batch (balance: enough context per agent, enough parallelism)
 - **RENDER_DPI**: 200 — resolution for page rendering (200 DPI gives good quality without huge files)
 - **RENDER_DIR**: `.cache/pdf-review/{pdf-stem}_{short-uuid}/` — temporary directory for rendered page images (inside project so subagents can read)
@@ -34,7 +34,7 @@ Render a PDF to page images, fan out parallel `pdf-qa-agent` instances to visual
 1. **Validate** the PDF path exists and is readable
 2. **Count pages** using `pdftoppm` or `pdfinfo`:
    ```bash
-   pdfinfo "$PDF_PATH" | grep "^Pages:" | awk '{print $2}'
+   pdfinfo "$PDF_PATH" | grep "^Pages:" | awk '{print \$2}'
    ```
 3. **Generate RENDER_DIR** (inside project directory so subagents can read the files):
    ```bash
